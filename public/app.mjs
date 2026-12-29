@@ -188,12 +188,18 @@ function shadeArea(w) {
     path += (path ? "L" : "M") + X(lo) + " " + Y(v) + "H" + end;
     if (v > 1) loss += `M${X(lo)} ${y}V${Y(v)}H${end}V${y}Z`;
   }
-  const label =
+  const takeHomeLabel =
     x - left > 93
       ? `<text x="${left + 10}" y="${y + 21}" fill="#067056" font-size="12" font-weight="600">Take-home</text>`
       : "";
+  // Keep the label below the first step even on short, zoomed-in charts.
+  const taxX = bottom - Y(0.0765) < 22 ? Math.max(left + 10, X(40400) + 3) : left + 10;
+  const taxLabel =
+    x - taxX > 27
+      ? `<text x="${taxX}" y="${bottom - 9}" fill="#3559a4" font-size="12" font-weight="600">Tax</text>`
+      : "";
   $("areaFill").innerHTML = w
-    ? `<path d="M${left} ${y}H${x}V${bottom}H${left}Z" fill="#def6ed"/><path d="${path}V${bottom}H${left}Z" fill="#e6edff"/><path d="${loss}" fill="#ffd2c7"/>${label}`
+    ? `<path d="M${left} ${y}H${x}V${bottom}H${left}Z" fill="#def6ed"/><path d="${path}V${bottom}H${left}Z" fill="#e6edff"/><path d="${loss}" fill="#ffd2c7"/>${takeHomeLabel}${taxLabel}`
     : "";
 }
 
