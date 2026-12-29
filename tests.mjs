@@ -73,3 +73,31 @@ test("marginal segments + discrete jumps integrate to annual liability for all r
         }
       }
 });
+
+import { breakdown } from "./public/tax.mjs";
+test("NYC 1.1m spike separates state recapture and city tax", () => {
+  const b = breakdown(1100000, 2, 0);
+  near(b.municipal, 0.03876);
+  near(b.recapture, 0.60344);
+  near(b.state, 0.0965);
+  near(b.medicare, 0.0235);
+  near(b.federal, 0.37);
+  near(breakdown(731000, 0, 1).state, 0.0897);
+  near(breakdown(520000, 4, 0).salt, 0.105);
+});
+test("sum of components matches marginal rate across every interval and threshold", () => {
+  for (const split of [0, 34, 50, 80])
+    for (const salt of [true, false])
+      for (const j of [0, 1]) {
+        const opts = { split, salt };
+        for (const w of vertices(j, opts))
+          for (const r of [0, 1, 2, 3, 4, 5])
+            for (const x of [w, w + 1]) {
+              const parts = Object.values(breakdown(x, r, j, opts)).reduce(
+                (a, b) => a + b,
+                0,
+              );
+              near(parts, rate(x, r, j, opts), 0.000002);
+            }
+      }
+});

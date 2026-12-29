@@ -4,6 +4,7 @@ import {
   taxes,
   rate,
   jumps,
+  breakdown,
   vertices,
   saltEnd,
 } from "./tax.mjs";
@@ -58,7 +59,7 @@ document.querySelectorAll(".links a").forEach((a) => {
 });
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
-const pct = (n) => (n * 100).toFixed(2) + "%";
+const pct = (n) => (n * 100 + 1e-9).toFixed(2) + "%";
 const compact = (n) =>
   n >= 1e6
     ? "$" + +(n / 1e6).toFixed(2) + "M"
@@ -78,6 +79,8 @@ const defaults = {
   salt: true,
   cares: true,
   mask: 63,
+  view: 0,
+  area: 0,
 };
 const s = { ...defaults };
 const params = new URLSearchParams(location.hash.slice(1));
@@ -87,6 +90,7 @@ for (const key in s) {
   const valid = {
     mode: [0, 1, 2],
     metric: [0, 1, 2],
+    view: [0, 1, 2],
     domain: [500000, 1000000, LIMIT],
     period: [1, 12],
     salt: [0, 1],
@@ -97,7 +101,7 @@ for (const key in s) {
       ? valid.includes(v)
       : Number.isInteger(v) &&
         v >= 0 &&
-        v <= { w: LIMIT, split: 100, mask: 63 }[key]
+        v <= { w: LIMIT, split: 100, mask: 63, area: 11 }[key]
   )
     s[key] = typeof s[key] === "boolean" ? !!v : v;
 }
@@ -113,6 +117,9 @@ let plans = [],
   preview = null;
 function setWage(w, editing = false) {
   s.w = clamp(Math.round(w), 0, LIMIT);
+  preview = null;
+  setLock(false);
+  clearEvent();
   const before = s.domain;
   fit();
   if (before !== s.domain) {
@@ -120,96 +127,288 @@ function setWage(w, editing = false) {
     if (editing) $("income").value = s.w;
   } else update(s.w, editing);
 }
+
+function components(w, r, j) {
+  const b = breakdown(w, r, j, s);
+  return [
+    b.federal + b.salt,
+    b.state + b.recapture,
+    b.municipal,
+    b.social + b.medicare,
+    b.insurance,
+  ];
+}
+let locked = false,
+  precise = false;
+function areaOptions() {
+  const enabled = plans.map(({ r, j }) => 2 * r + j);
+  if (!enabled.includes(s.area))
+    s.area =
+      enabled.find((x) => Math.floor(x / 2) === Math.floor(s.area / 2)) ??
+      enabled[0] ??
+      0;
+  $("areaPlan").innerHTML = plans
+    .map(
+      ({ r, j }) =>
+        `<option value="${2 * r + j}">${regions[r][0]}${s.mode === 2 ? " · " + status(j) : ""}</option>`,
+    )
+    .join("");
+  $("areaPlan").value = s.area;
+  $("equation").hidden = s.metric !== 0;
+}
+$("areaPlan").onchange = (e) => {
+  s.area = +e.target.value;
+  update(s.w);
+};
+function shadeArea(w) {
+  if (s.metric !== 0 || !s.mask || !$("areaFill")) return;
+  const r = Math.floor(s.area / 2),
+    j = s.area % 2;
+  const { left, X, Y, bottom } = chart;
+  const t = taxes(w, r, j, s);
+  const extra = jumps(r, j).reduce((a, p) => a + (w > p.x ? p.delta : 0), 0);
+  // Round the continuous portion as a residual so the visible formula balances.
+  const base = Math.round(t.total) - Math.round(extra);
+  const cells = [
+    ["曲线下面积", base],
+    ["一次性增税", extra],
+    ["总税费", t.total],
+    ["Take-home", t.net],
+  ];
+  $("formula").innerHTML = cells
+    .map(([k, v], i) => `<div><small>${k}</small><b>${money(v)}</b></div>`)
+    .join("<i></i>");
+  const x = X(w),
+    y = Y(1);
+  let path = "",
+    loss = "";
+  for (const [lo, hi, v] of chart.segments[s.area] || []) {
+    if (lo >= w) break;
+    const end = X(Math.min(hi, w));
+    path += (path ? "L" : "M") + X(lo) + " " + Y(v) + "H" + end;
+    if (v > 1) loss += `M${X(lo)} ${y}V${Y(v)}H${end}V${y}Z`;
+  }
+  const label =
+    x - left > 93
+      ? `<text x="${left + 10}" y="${y + 21}" fill="#067056" font-size="12" font-weight="600">Take-home</text>`
+      : "";
+  $("areaFill").innerHTML = w
+    ? `<path d="M${left} ${y}H${x}V${bottom}H${left}Z" fill="#def6ed"/><path d="${path}V${bottom}H${left}Z" fill="#e6edff"/><path d="${loss}" fill="#ffd2c7"/>${label}`
+    : "";
+}
+
+function setLock(value) {
+  locked = value;
+  $("follow").classList.toggle("locked", value);
+  $("follow").querySelector("span").textContent = value
+    ? "已锁定 · 恢复跟随"
+    : "悬停跟随 · 点击锁定";
+}
+const labelFor = (r, j) =>
+  dot(r) + tag(r) + (s.mode === 2 ? " · " + status(j) : "");
+const displayPct = (x) => (x * 100 + 1e-9).toFixed(precise ? 3 : 2) + "%";
 function update(w, editing = false) {
-  if (!editing) $("income").value = money(s.w).slice(1);
-  $("range").value = s.w;
-  $("range").style.setProperty("--fill", (s.w / LIMIT) * 100 + "%");
-  $("shares").innerHTML =
-    `<span>${s.split}% · ${money((w * s.split) / 100)}</span><span>${100 - s.split}% · ${money((w * (100 - s.split)) / 100)}</span>`;
-  $("amount").textContent = money(w);
-  $("plot").setAttribute("aria-valuenow", s.w);
-  $("plot").setAttribute("aria-valuetext", money(s.w));
-  $("income").placeholder = "0";
+  if (!editing) $("income").value = money(w).slice(1);
+  $("income").style.width =
+    Math.max(
+      1,
+      $("income").value.length -
+        0.4 * ($("income").value.split(",").length - 1),
+    ) + "ch";
+  $("range").value = w;
+  $("range").style.setProperty("--fill", (w / LIMIT) * 100 + "%");
+  $("shares").textContent = s.split + " / " + (100 - s.split);
+  $("shares").title =
+    money((w * s.split) / 100) + " + " + money((w * (100 - s.split)) / 100);
+  $("at").textContent = money(w);
+  $("plot").setAttribute("aria-valuenow", w);
+  $("plot").setAttribute("aria-valuetext", money(w));
   const points = [];
-  let rows = "";
+  let rows = "",
+    parts = "";
   for (let r = 0; r < 6; r++)
     for (const j of modes()) {
       const t = taxes(w, r, j, s),
-        v = s.metric === 0 ? rate(w, r, j, s) : s.metric === 1 ? t.avg : t.net;
-      const display =
-        s.metric === 2 ? (s.mode === 2 ? compact(v) : money(v)) : pct(v);
-      $("val" + r + j).textContent = display;
+        m = rate(w, r, j, s);
+      const v = s.metric === 0 ? m : s.metric === 1 ? t.avg : t.net;
+      const val = $("val" + r + j);
+      val.textContent = s.view
+        ? s.view === 1
+          ? money(t.net / s.period)
+          : pct(t.avg)
+        : s.metric === 2
+          ? money(v)
+          : pct(v);
       if (!chosen(r)) continue;
-      points.push({ r, j, v, display });
-      rows +=
-        `<tr data-r="${r}"><td>${dot(r)}${tag(r)}${s.mode === 2 ? " · " + status(j) : ""}</td>` +
-        ["federal", "local", "fica", "ins", "total", "avg", "net"]
-          .map(
-            (k) =>
-              `<td>${k === "avg" ? pct(t[k]) : money(t[k] / s.period)}</td>`,
-          )
-          .join("") +
-        "</tr>";
+      points.push({ r, j, v, net: t.net });
+      const start = '<tr data-r="' + r + '"><td>' + labelFor(r, j) + "</td>";
+      if (!s.view) {
+        parts +=
+          start +
+          "<td>" +
+          displayPct(m) +
+          "</td>" +
+          components(w, r, j)
+            .map((x) =>
+              x ? "<td>" + displayPct(x) + "</td>" : '<td class="zero">—</td>',
+            )
+            .join("") +
+          "<td>" +
+          money(t.total) +
+          "</td></tr>";
+      } else if (s.view === 2) {
+        rows +=
+          start +
+          ["net", "avg", "total", "federal", "local", "fica", "ins"]
+            .map(
+              (k) =>
+                "<td>" +
+                (k === "avg" ? pct(t.avg) : money(t[k] / s.period)) +
+                "</td>",
+            )
+            .join("") +
+          "</tr>";
+      }
     }
-  $("rows").innerHTML = rows;
-  $("cursor").hidden = !s.mask;
-  if (!chart) return;
-  const { X, Y, top, bottom, right, left } = chart,
-    x = X(w),
-    label = money(w);
-  const width = label.length * 8 + 18,
-    cx = clamp(x, left + width / 2 - 8, right - width / 2 + 4);
-  $("cursor").innerHTML =
-    `<svg><path stroke="#58657d" stroke-dasharray="4 4" stroke-width="1.2" d="M${x} ${top}V${bottom}"/>
- ${points
-   .sort((a, b) => a.v - b.v)
-   .map(
-     ({ r, j, v }, i) =>
-       `<circle cx="${x}" cy="${Y(v)}" r="${highlight === r ? 6 : 4.3}" fill="${regions[r][2]}" stroke="white" stroke-width="1.6" opacity="${highlight < 0 || r === highlight ? 1 : 0.15}"/>`,
-   )
-   .join("")}
- <rect x="${cx - width / 2}" y="${top - 30}" width="${width}" height="25" rx="6" fill="#202d46"/><text x="${cx}" y="${top - 13}" text-anchor="middle" font-weight="550" font-size="12" fill="white">${label}</text></svg>`;
-  const tip = $("readout");
-  tip.hidden = preview === null;
-  if (!tip.hidden) {
-    tip.innerHTML =
-      "<b>" +
-      label +
-      "</b>" +
+  if (s.view === 2) {
+    $("rows").innerHTML = rows;
+    return;
+  }
+  if (s.view === 1) {
+    if (!points.length) return;
+    points.sort((a, b) => b.net - a.net);
+    const first = points[0],
+      last = points[points.length - 1];
+    const gap = (first.net - last.net) / s.period;
+    $("rank").innerHTML =
+      '<div class="lead">' +
+      (points.length === 1
+        ? "税后收入 <b>" + money(first.net / s.period) + "</b>"
+        : labelFor(first.r, first.j) +
+          " 比 " +
+          labelFor(last.r, last.j) +
+          (s.period === 1 ? " 每年" : " 每月") +
+          "多拿 <b>" +
+          money(gap) +
+          "</b>") +
+      "</div>" +
       points
-        .reverse()
         .map(
-          ({ r, j, display }) =>
-            `<div>${dot(r)}${regions[r][0]}${s.mode === 2 ? " " + status(j) : ""}<strong>${display}</strong></div>`,
+          ({ r, j, net }) =>
+            `<div class="rankrow"><span>${labelFor(r, j)}</span><div class="track"><div style="width:${w ? (net / w) * 100 : 0}%;background:${regions[r][2]}"></div></div><b>${money(net / s.period)}</b><small>${net === first.net ? "最高" : "−" + money((first.net - net) / s.period)}</small></div>`,
         )
         .join("");
-    tip.style.left =
-      (x + tip.offsetWidth + 16 > right
-        ? Math.max(0, x - tip.offsetWidth - 16)
-        : x + 16) + "px";
-    tip.style.top = Math.max(0, (bottom + top - tip.offsetHeight) / 2) + "px";
+    return;
   }
+  $("parts").innerHTML = parts;
+  $("cursor").hidden = !s.mask;
+  if (!chart) return;
+  const { X, Y, top, bottom, left, right } = chart,
+    x = X(w),
+    label = money(w);
+  shadeArea(w);
+  const width = label.length * 7.6 + 16,
+    cx = clamp(x, left + width / 2 - 10, right - width / 2 + 8);
+  $("cursor").innerHTML =
+    `<svg><path stroke="#33423e" stroke-dasharray="3 3" d="M${x} ${top}V${bottom}"/>
+ ${points.map(({ r, v }) => `<circle cx="${x}" cy="${Y(v)}" r="${highlight === r ? 5 : 3.8}" fill="${regions[r][2]}" stroke="white" stroke-width="1.4" opacity="${highlight < 0 || r === highlight ? 1 : 0.1}"/>`).join("")}
+ <rect x="${cx - width / 2}" y="${top - 29}" width="${width}" height="23" rx="5" fill="#e0f6ed"/><text x="${cx}" y="${top - 13}" font-size="12" font-weight="600" fill="#00664e" text-anchor="middle">${label}</text></svg>`;
+}
+function clearEvent() {
+  $("eventDetail").hidden = true;
+  document
+    .querySelectorAll(".event.on")
+    .forEach((el) => el.classList.remove("on"));
+}
+function events() {
+  const { X, top, bottom, left, right } = chart;
+  const groups = new Map();
+  const box = $("events");
+  box.hidden = s.metric !== 0;
+  if (s.metric !== 0) return "";
+  for (const { r, j } of plans)
+    for (const p of jumps(r, j)) {
+      if (p.x > s.domain) continue;
+      if (!groups.has(p.x)) groups.set(p.x, []);
+      groups.get(p.x).push(p);
+    }
+  const vertices = [...groups.keys()].sort((a, b) => a - b);
+  box.hidden = !vertices.length;
+  box.innerHTML = "";
+  let last = left - 26,
+    paths = "";
+
+  for (const x of vertices) {
+    const list = groups.get(x),
+      amounts = [...new Set(list.map((p) => Math.round(p.delta)))].sort(
+        (a, b) => a - b,
+      );
+    const btn = document.createElement("button");
+    btn.className = "event";
+    const label = amounts.map((n) => "+" + money(n)).join(" / ");
+    btn.textContent = label;
+    btn.setAttribute("aria-label", money(x) + " 后一次性增税 " + label);
+    box.append(btn);
+    const start = Math.max(
+      X(x) - btn.offsetWidth / 2,
+      last + (right < 400 ? 2 : 5),
+    );
+    btn.style.left = start + "px";
+    const cx = start + btn.offsetWidth / 2;
+    last = start + btn.offsetWidth;
+    paths += `<path stroke="#d88e53" stroke-width="1" opacity=".65" stroke-dasharray="2 4" d="M${X(x)} ${top}V${bottom}"/>`;
+    const stem = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    stem.innerHTML = `<path fill="none" stroke="#dfab7f" d="M${cx} 0L${X(x)} 12"/>`;
+    box.append(stem);
+    btn.onclick = () => {
+      clearEvent();
+      btn.classList.add("on");
+      const affected =
+        list.find(({ r, j }) => 2 * r + j === s.area) ||
+        list.find(({ r }) => r === Math.floor(s.area / 2)) ||
+        list[0];
+      s.area = 2 * affected.r + affected.j;
+      $("areaPlan").value = s.area;
+      s.w = x + 1;
+      preview = null;
+      setLock(true);
+      update(s.w);
+      $("eventDetail").innerHTML =
+        `<button id="dismiss" aria-label="关闭明细">${icon("close")}</button><b>年薪超过 ${money(x)} · ${x <= 20000 ? "NJ 申报门槛" : "纽约州税收优惠追回"}</b>` +
+        list
+          .map(
+            ({ r, j, delta }) =>
+              `<div>${labelFor(r, j)}${s.mode === 2 ? "" : " · " + status(j)}　州及市税 ${money(taxes(x, r, j, s).local)} → ${money(taxes(x + 1, r, j, s).local)}　<b>一次性 +${money(delta)}</b></div>`,
+          )
+          .join("");
+      $("eventDetail").hidden = false;
+      $("dismiss").onclick = clearEvent;
+    };
+  }
+  const title = document.createElement("span");
+  title.textContent = "一次性增税";
+  box.append(title);
+  return paths;
 }
 function draw() {
   const width = $("plot").clientWidth,
     height = $("plot").clientHeight,
     small = width < 550;
-  if (!width) return;
+  if (!width || s.view) {
+    update(s.w);
+    return;
+  }
   const spike =
     s.metric === 0 && s.mode !== 1 && s.domain > 1085550 && s.mask & 14;
-  const top = 45,
+  const top = 37,
     bottom = height - 39,
     left = small ? 36 : 47,
     right = width - (small ? 15 : 23);
   const ceiling =
-    s.metric === 2 ? s.domain * 0.8 : s.metric === 1 ? 0.5 : spike ? 0.85 : 0.7;
+    s.metric === 2 ? s.domain * 0.8 : s.metric === 1 ? 0.5 : spike ? 1.2 : 1.03;
   const X = (w) => left + ((right - left) * w) / s.domain;
-  const Y = (v) =>
-    bottom -
-    ((bottom - top) *
-      (spike && v > 0.65 ? 0.65 + ((v - 0.65) * 0.2) / 0.55 : v)) /
-      ceiling;
-  chart = { X, Y, left, right, top, bottom };
+  const Y = (v) => bottom - ((bottom - top) * v) / ceiling;
+  chart = { X, Y, left, right, top, bottom, segments: {} };
   const fmt = (v) => (s.metric === 2 ? compact(v) : Math.round(v * 100) + "%");
   const yt =
     s.metric === 2
@@ -217,43 +416,41 @@ function draw() {
       : s.metric === 1
         ? [0, 0.1, 0.2, 0.3, 0.4, 0.5]
         : spike
-          ? [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 1, 1.2]
-          : [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
-  let html = `<defs><pattern id="shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="6" height="6" fill="#f4f7ff"/><path d="M0 0V6" stroke="#d2ddfd" stroke-width="2"/></pattern></defs><g font-size="${small ? 10 : 12}" fill="#8190a6">`;
+          ? [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2]
+          : [0, 0.2, 0.4, 0.6, 0.8, 1];
+  let html = `<defs><pattern id="shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="6" height="6" fill="#f5f8f7" fill-opacity=".24"/><path d="M0 0V6" stroke="#d8e2de" stroke-width="2"/></pattern></defs><g id="areaFill"></g><g font-size="${small ? 10 : 12}" fill="#7e8886">`;
   if (s.salt && s.domain > 505000 && s.metric === 0) {
     html += `<rect x="${X(505000)}" y="${top}" width="${X(saltEnd(s.mode === 1 ? 1 : 0)) - X(505000)}" height="${bottom - top}" fill="url(#shade)"/>`;
   }
   for (const y of yt) {
-    html += `<path stroke="#e0e6ef" stroke-dasharray="${y ? "4 4" : "none"}" d="M${left} ${Y(y)}H${right}"/><text text-anchor="end" x="${left - 10}" y="${Y(y) + 4}">${fmt(y)}</text>`;
+    html += `<path stroke="#e2e7e5" stroke-dasharray="${y ? "4 4" : "none"}" d="M${left} ${Y(y)}H${right}"/><text text-anchor="end" x="${left - 10}" y="${Y(y) + 4}">${fmt(y)}</text>`;
   }
-  if (spike)
-    html += `<path stroke="#9aa6bc" stroke-width="1.4" d="M${left - 19} ${Y(0.79)}l5 -5m-1 5 5 -5"/>`;
+  if (s.metric === 0)
+    html += `<path stroke="#607869" stroke-width="1.4" stroke-dasharray="7 5" d="M${left} ${Y(1)}H${right}"/>`;
   const ticks = small ? 4 : s.domain === 500000 ? 5 : 8;
   for (let i = 0; i <= ticks; i++) {
     const w = (i * s.domain) / ticks,
       x = X(w);
-    html += `<path d="M${x} ${top}V${bottom}" stroke="#edf0f6" stroke-dasharray="3 5"/><text x="${x}" y="${bottom + 23}" text-anchor="middle">${compact(w)}</text>`;
+    html += `<path d="M${x} ${top}V${bottom}" stroke="#eef1f0" stroke-dasharray="3 5"/><text x="${x}" y="${bottom + 23}" text-anchor="middle">${compact(w)}</text>`;
   }
   html += "</g>";
+  html += events();
   const curves = [];
   for (const j of modes()) {
     let xs = vertices(j, s).filter((x) => x < s.domain);
     xs.push(s.domain);
     for (const { r } of plans.filter((p) => p.j === j)) {
-      let path = "",
-        markers = "";
+      let path = "";
       const xy = (w, v) => X(w).toFixed(2) + " " + Y(v).toFixed(2);
       if (s.metric === 0) {
+        chart.segments[2 * r + j] = [];
         for (let i = 1; i < xs.length; i++) {
           const a = xs[i - 1],
             b = xs[i],
             v = rate((a + b) / 2, r, j, s);
+          chart.segments[2 * r + j].push([a, b, v]);
           path += (i === 1 ? "M" : "L") + xy(a, v) + "H" + X(b).toFixed(2);
         }
-        for (const { x } of jumps(r, j))
-          if (x <= s.domain) {
-            markers += `<path transform="translate(${xy(x, rate(x, r, j, s))})" d="M0 -4.5 4.5 0 0 4.5 -4.5 0Z" stroke-width="1.8" fill="white"/>`;
-          }
       } else {
         for (let i = 1; i < xs.length; i++) {
           const a = xs[i - 1],
@@ -276,7 +473,7 @@ function draw() {
             : "none";
       curves.push({
         r,
-        html: `<g data-curve="${r}" stroke="${regions[r][2]}" fill="none" stroke-linejoin="round"><path stroke-width="${small ? 1.7 : 2.25}" stroke-dasharray="${dash}" d="${path}"/>${markers}</g>`,
+        html: `<g data-curve="${r}" stroke="${regions[r][2]}" fill="none" stroke-linejoin="round"><path stroke-width="${small ? 1.6 : 2}" stroke-dasharray="${dash}" d="${path}"/></g>`,
       });
     }
   }
@@ -315,23 +512,38 @@ function thresholds() {
   if (spike) {
     const r = chosen(2) ? 2 : chosen(3) ? 3 : 1;
     const loss = taxes(1100000, r, 0, s).net - taxes(1101000, r, 0, s).net;
-    content = `<p>单身年薪在 $1,085,550 至 $1,127,550 之间时，纽约州逐步收回低税档优惠。这一段每多赚 $1，可能要多缴超过 $1 的税费。住 NJ 在 NY 工作时，抵免后的尖峰约从 $1,094,030 开始。</p><div class="jump"><button data-w="1100000">查看 $1,100,000 ↗</button><small>${regions[r][0]} · 单身 · 边际税率 ${pct(rate(1100000, r, 0, s))}</small><span>加薪 $1,000，到手减少 ${money(loss)}</span></div>`;
+    content = `<p>单身年薪在 $1,085,550 至 $1,127,550 之间时，纽约州逐步收回低税档优惠。这一段每多赚 $1，可能要多缴超过 $1 的税费。住 NJ 在 NY 工作时，抵免后的尖峰约从 $1,094,030 开始。</p><div class="jump"><button data-w="1100000" data-focus="${2 * r}">查看 $1,100,000 ↗</button><small>${regions[r][0]} · 单身 · 边际税率 ${pct(rate(1100000, r, 0, s))}</small><span>加薪 $1,000，到手减少 ${money(loss)}</span></div>`;
   }
   if (all.length)
     content +=
-      "<p>菱形表示跨过门槛时一次性增加的州税，已计入全年税费。点击金额可定位到门槛上方第一美元。</p>";
+      "<p>图上橙色金额为跨过门槛时一次性增加的州税，已计入全年税费。点击金额可定位到门槛上方第一美元。</p>";
   for (const { x, r, j, delta } of all) {
     const a = taxes(x, r, j, s).local,
       b = taxes(x + 1, r, j, s).local;
-    content += `<div class="jump"><button data-w="${x + 1}">${money(x)} ↗</button><span>${dot(r)}${regions[r][0]} · ${status(j)}</span><small>${x <= 20000 ? "NJ 申报门槛" : "NY 税收优惠追回"} · 州及市税 ${money(a)} → ${money(b)}</small><span>约 +${money(delta)}</span></div>`;
+    content += `<div class="jump"><button data-w="${x + 1}" data-focus="${r * 2 + j}">${money(x)} ↗</button><span>${dot(r)}${regions[r][0]} · ${status(j)}</span><small>${x <= 20000 ? "NJ 申报门槛" : "NY 税收优惠追回"} · 州及市税 ${money(a)} → ${money(b)}</small><span>约 +${money(delta)}</span></div>`;
   }
   $("jumpList").innerHTML = content;
 }
 function render() {
   preview = null;
   highlight = -1;
+  clearEvent();
   plans = [];
-  for (const id of ["mode", "metric", "domain", "period"])
+  $("metric").hidden =
+    $("curveTools").hidden =
+    $("graph").hidden =
+    $("components").hidden =
+      !!s.view || !s.mask;
+  $("empty").hidden = !!s.mask;
+  $("rank").hidden = s.view !== 1 || !s.mask;
+  $("pageName").textContent = s.view === 1 ? "到手收入排名" : "税费明细";
+  $("pageName").hidden = $("moneyTools").hidden = !s.view;
+  $("choices").classList.toggle(
+    "monetary",
+    s.view === 1 || (!s.view && s.metric === 2),
+  );
+
+  for (const id of ["mode", "metric", "domain", "period", "view"])
     for (const btn of $(id).children) {
       const on = s[id] === +btn.dataset.v;
       btn.classList.toggle("active", on);
@@ -356,8 +568,14 @@ function render() {
     s.mode === 2
       ? "<em></em><span>单身</span><em></em><span>夫妻合报</span>"
       : "";
-  document.querySelector(".details").hidden = !s.mask;
-  $("selectAll").textContent = s.mask === 63 ? "清空" : "全选";
+  document.querySelector(".details").hidden = !s.mask || s.view !== 2;
+  if (s.view)
+    $("hint").textContent =
+      s.view === 1
+        ? "条形长度代表税后收入占税前年薪的比例"
+        : "上方数字为全年平均税率";
+
+  $("selectAll").textContent = s.mask === 63 ? "清空地区" : "显示全部地区";
   $("choices").classList.toggle("dual", s.mode === 2);
   $("choices").innerHTML =
     (s.mode === 2
@@ -366,7 +584,7 @@ function render() {
     regions
       .map(([name, desc, color], r) => {
         if (chosen(r)) for (const j of modes()) plans.push({ r, j });
-        return `<label class="choice" title="${desc}" style="--c:${color}"><input type="checkbox" aria-label="${name}" data-r="${r}" ${chosen(r) ? "checked" : ""}><span class="name">${tag(r)}</span>${modes()
+        return `<label class="choice" style="--c:${color}"><input type="checkbox" aria-label="${name}" data-r="${r}" ${chosen(r) ? "checked" : ""}><span class="name">${tag(r)}</span>${modes()
           .map((j) => `<strong id="val${r}${j}"></strong>`)
           .join("")}</label>`;
       })
@@ -379,10 +597,11 @@ function render() {
       if (highlight !== -1) focusRegion(-1);
     };
   });
+  areaOptions();
   thresholds();
   draw();
 }
-for (const id of ["mode", "metric", "domain", "period"])
+for (const id of ["mode", "metric", "domain", "period", "view"])
   $(id).onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -410,6 +629,7 @@ $("half").onclick = () => {
   render();
 };
 $("reset").onclick = () => {
+  setLock(false);
   Object.assign(s, defaults);
   history.replaceState(null, "", location.pathname);
   render();
@@ -440,19 +660,27 @@ function wageAt(e) {
   return clamp(Math.round((fraction * s.domain) / 1000) * 1000, 0, s.domain);
 }
 $("plot").onpointermove = (e) => {
-  if (!s.mask || e.pointerType === "touch") return;
+  if (locked || !s.mask) return;
+  if (e.pointerType === "touch") {
+    setWage(wageAt(e));
+    return;
+  }
+  if (document.activeElement === $("income")) return;
   const w = wageAt(e);
   if (w === preview) return;
   preview = w;
   update(w);
 };
 $("plot").onpointerleave = () => {
+  if (preview === null) return;
   preview = null;
   update(s.w);
 };
 $("plot").onclick = (e) => {
   preview = null;
+  const wasLocked = locked;
   setWage(wageAt(e));
+  setLock(!wasLocked);
 };
 $("plot").onkeydown = (e) => {
   const delta = e.shiftKey ? 10000 : 1000;
@@ -486,6 +714,9 @@ $("jumpLink").onclick = () => {
 };
 $("jumpList").onclick = (e) => {
   if (!e.target.dataset.w) return;
+  if (e.target.dataset.focus) s.area = +e.target.dataset.focus;
+  s.view = 0;
+  setLock(true);
   s.w = +e.target.dataset.w;
   s.metric = 0;
   fit();
@@ -526,6 +757,12 @@ $("download").onclick = () => {
       "平均税率",
       "税后收入",
       "边际税率",
+      "边际联邦税",
+      "边际州税",
+      "边际市税",
+      "边际 FICA",
+      "边际州保险",
+      "全年税费合计",
     ],
   ];
   for (const { r, j } of plans) {
@@ -541,7 +778,9 @@ $("download").onclick = () => {
       ...["federal", "local", "fica", "ins", "total", "avg", "net"].map((k) =>
         k === "avg" ? pct(t[k]) : (t[k] / s.period).toFixed(2),
       ),
-      pct(rate(s.w, r, j, s)),
+      displayPct(rate(s.w, r, j, s)),
+      ...components(s.w, r, j).map(displayPct),
+      t.total.toFixed(2),
     ]);
   }
   const a = document.createElement("a");
@@ -554,6 +793,23 @@ $("download").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
+$("presets").onclick = (e) => {
+  if (e.target.dataset.w) setWage(+e.target.dataset.w);
+};
+$("precision").onclick = () => {
+  precise = !precise;
+  $("precision").textContent = precise ? "显示两位小数" : "显示三位小数";
+  update(s.w);
+};
+$("restore").onclick = () => {
+  s.mask = 63;
+  render();
+};
+$("follow").onclick = () => {
+  setLock(!locked);
+  clearEvent();
+};
+setLock(false);
 render();
 new ResizeObserver(() => {
   preview = null;

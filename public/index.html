@@ -13,58 +13,63 @@
     <script type="module" src="app.mjs"></script>
   </head>
   <body>
-    <header>
-      <div class="wrap bar">
-        <div class="brand">
-          <img src="mark.svg" width="34" height="34" alt="" />TaxCheck
-        </div>
-        <nav>
-          <button data-open="method"><i data-i="book"></i>计算说明</button
-          ><button id="share"><i data-i="link"></i>分享方案</button>
-        </nav>
+    <header class="wrap">
+      <div class="wordmark">
+        <img src="mark.svg" alt="" />TaxCheck<span>US / 2026</span>
+      </div>
+      <nav id="view" aria-label="视图">
+        <button data-v="0">税率曲线</button><button data-v="1">到手对比</button
+        ><button data-v="2">税费明细</button>
+      </nav>
+      <div class="actions">
+        <button data-open="options" title="计算设置" aria-label="计算设置">
+          <i data-i="settings"></i><span>设置</span>
+        </button>
+        <button id="share" aria-label="分享方案" title="分享方案">
+          <i data-i="link"></i><span>分享</span>
+        </button>
       </div>
     </header>
     <main class="wrap">
-      <div class="intro">
-        <h1>美国综合税率对比 <small>2026</small></h1>
-        <div class="seg filing" id="mode" role="group" aria-label="申报方式">
-          <button data-v="0"><i data-i="user"></i>单身</button
-          ><button data-v="1"><i data-i="users"></i>夫妻合报</button
-          ><button data-v="2"><i data-i="compare"></i>对比</button>
-        </div>
-      </div>
-      <div class="dashboard">
-        <aside class="card">
-          <div class="line">
-            <label for="income" id="salaryLabel">税前年薪</label
-            ><button class="muted" id="reset">
-              <i data-i="reset"></i>重置
-            </button>
-          </div>
-          <div class="salary">
+      <section class="salary">
+        <div class="cash">
+          <label id="salaryLabel" for="income">税前年薪</label>
+          <div class="inputBox">
             <span>$</span
             ><input
-              type="text"
-              inputmode="numeric"
               id="income"
               aria-labelledby="salaryLabel"
+              inputmode="numeric"
+              maxlength="12"
               autocomplete="off"
-              maxlength="14"
-            /><i data-i="pen"></i>
+            /><label for="income" title="编辑年薪"><i data-i="pen"></i></label>
           </div>
+        </div>
+        <div class="rail">
           <input
             type="range"
-            id="range"
             min="0"
             max="2000000"
             step="1000"
+            id="range"
             aria-label="调整年薪"
           />
-          <div class="line ticks"><span>$0</span><span>$2M</span></div>
+          <div id="presets">
+            <button data-w="0">$0</button><button data-w="500000">$500K</button
+            ><button data-w="1000000">$1M</button
+            ><button data-w="1500000">$1.5M</button
+            ><button data-w="2000000">$2M</button>
+          </div>
+        </div>
+        <div class="file">
+          <div class="seg" id="mode" role="group" aria-label="申报方式">
+            <button data-v="0">单身</button><button data-v="1">夫妻合报</button
+            ><button data-v="2">同时看</button>
+          </div>
           <div id="splitBox" hidden>
             <div class="line">
-              <label for="split">夫妻工资比例</label
-              ><button id="half">平分</button>
+              <label for="split">工资分配</label><span id="shares"></span
+              ><button id="half">均分</button>
             </div>
             <input
               type="range"
@@ -73,38 +78,39 @@
               max="100"
               aria-label="第一人收入占比"
             />
-            <div class="line ticks" id="shares"></div>
           </div>
-          <div class="line areaHead">
-            <b>对比地区</b><button id="selectAll"></button>
+        </div>
+      </section>
+      <section class="board" id="chart">
+        <div class="toolbar">
+          <div id="metric" role="group" aria-label="图表指标">
+            <button data-v="0">边际税率</button
+            ><button data-v="1">平均税率</button
+            ><button data-v="2">税后收入</button>
           </div>
-          <div id="choices"></div>
-          <button id="settings" data-open="options">
-            <i data-i="settings"></i>计算设置<span id="deductLabel"></span
-            ><i data-i="right"></i>
-          </button>
-        </aside>
-        <section class="card chart" id="chart">
-          <div class="toolbar">
-            <div id="metric" role="group" aria-label="图表指标">
-              <button data-v="0">边际税率</button
-              ><button data-v="1">平均税率</button
-              ><button data-v="2">税后收入</button>
+          <div class="tools" id="curveTools">
+            <div id="domain" role="group" aria-label="图表范围">
+              <button data-v="500000">500K</button
+              ><button data-v="1000000">1M</button
+              ><button data-v="2000000">2M</button>
             </div>
-            <div class="tools">
-              <div class="seg" id="domain" role="group" aria-label="横轴范围">
-                <button data-v="500000">$500K</button
-                ><button data-v="1000000">$1M</button
-                ><button data-v="2000000">$2M</button>
-              </div>
-              <button id="expand" title="放大图表" aria-label="放大图表">
-                <i data-i="expand"></i>
-              </button>
+            <button id="expand" aria-label="放大图表" title="放大图表">
+              <i data-i="expand"></i>
+            </button>
+          </div>
+          <h2 id="pageName" hidden></h2>
+          <div class="tools" id="moneyTools" hidden>
+            <div class="seg" id="period" role="group" aria-label="显示周期">
+              <button data-v="1">全年</button><button data-v="12">月均</button>
             </div>
+            <button id="download" title="导出 CSV" aria-label="导出 CSV">
+              <i data-i="download"></i>
+            </button>
           </div>
-          <div class="subline">
-            <span id="hint"></span><span id="styles"></span>
-          </div>
+        </div>
+        <div id="choices"></div>
+        <div id="graph">
+          <div id="events"></div>
           <div
             id="plot"
             tabindex="0"
@@ -114,50 +120,73 @@
           >
             <svg id="lines" aria-hidden="true"></svg>
             <div id="cursor"></div>
-            <div id="readout" hidden></div>
+          </div>
+          <div id="equation">
+            <select aria-label="面积对应地区" id="areaPlan"></select>
+            <div id="formula"></div>
           </div>
           <div class="legend">
-            <button id="jumpLink">
-              <span class="diamond"></span>一次性增税</button
+            <span id="styles"></span
+            ><button id="jumpLink">一次性增税明细 <i data-i="down"></i></button
             ><button id="saltLink" data-open="options">
-              <span class="stripe"></span>SALT 扣除递减</button
-            ><span class="instructions"
-              ><i data-i="pointer"></i>悬停预览，点击固定</span
-            >
-          </div>
-        </section>
-      </div>
-      <section class="card details">
-        <div class="tablehead">
-          <h2>税费明细<span id="amount"></span></h2>
-          <div class="tools">
-            <div class="seg" id="period" role="group" aria-label="显示周期">
-              <button data-v="1">全年</button><button data-v="12">月均</button>
-            </div>
-            <button id="download" title="导出 CSV" aria-label="导出 CSV">
-              <i data-i="download"></i>
+              <span class="stripe"></span>SALT 递减</button
+            ><button id="follow">
+              <i data-i="pointer"></i><span>悬停跟随 · 点击锁定</span>
             </button>
           </div>
         </div>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>地区</th>
-                <th>联邦所得税</th>
-                <th>州及市税</th>
-                <th>FICA</th>
-                <th>州保险</th>
-                <th>税费合计</th>
-                <th>平均税率</th>
-                <th>税后收入</th>
-              </tr>
-            </thead>
-            <tbody id="rows"></tbody>
-          </table>
+        <div id="eventDetail" hidden></div>
+        <section id="components">
+          <div class="line">
+            <h2>边际税率拆解 <span id="at"></span></h2>
+            <button id="precision">显示三位小数</button>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>地区</th>
+                  <th>边际税率</th>
+                  <th>联邦税</th>
+                  <th>州税</th>
+                  <th>市税</th>
+                  <th>FICA</th>
+                  <th>州保险</th>
+                  <th>全年税费合计</th>
+                </tr>
+              </thead>
+              <tbody id="parts"></tbody>
+            </table>
+          </div>
+        </section>
+        <div id="rank" hidden></div>
+        <section class="details" hidden>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>地区</th>
+                  <th>税后收入</th>
+                  <th>平均税率</th>
+                  <th>税费合计</th>
+                  <th>联邦税</th>
+                  <th>州及市税</th>
+                  <th>FICA</th>
+                  <th>州保险</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <div id="empty" hidden>
+          选一个地区开始对比<button id="restore">显示全部</button>
         </div>
       </section>
-      <section class="card thresholds" id="thresholds">
+      <div class="note">
+        <span id="hint"></span><button id="selectAll"></button>
+      </div>
+      <section id="thresholds">
         <details id="jumpDetails">
           <summary>
             <i data-i="activity"></i>增税门槛与税率尖峰<i data-i="down"></i>
@@ -166,10 +195,11 @@
         </details>
       </section>
       <footer>
-        TaxCheck &nbsp; · &nbsp; 2026 纳税年度 &nbsp; · &nbsp; W-2
-        工资估算<button data-open="method">
-          计算说明与数据来源<i data-i="right"></i>
-        </button>
+        <button data-open="method"><i data-i="book"></i>计算说明与来源</button
+        ><span
+          >2026 W-2 ·
+          <button data-open="options" id="deductLabel"></button></span
+        ><button id="reset"><i data-i="reset"></i>恢复默认</button>
       </footer>
     </main>
     <dialog id="options">
@@ -207,7 +237,10 @@
       </div>
       <h3>如何读图</h3>
       <p>
-        边际税率表示下一美元工资中要缴多少税费。平均税率是全年税费除以税前年薪。税后收入已减去表中四项税费。点击图表固定年薪，也可以用左右方向键微调。
+        边际税率表示下一美元工资中要缴多少税费。平均税率是全年税费除以税前年薪。税后收入已减去表中四项税费。移动鼠标预览，点击图表锁定年薪，再次点击恢复跟随。方向键可微调。100%
+        虚线以下，绿色面积是扣除一次性增税前的到手收入，红色是边际税率超过 100%
+        时减少的到手收入。SALT
+        递减计入联邦税，纽约州追回计入州税。图顶的橙色金额表示一次性增税，已计入全年税费，不计入连续边际税率。
       </p>
       <h3>收入与扣除</h3>
       <p>

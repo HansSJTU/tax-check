@@ -243,3 +243,38 @@ export function vertices(j, { split = 50, salt = true } = {}) {
   }
   return [...new Set(pts.filter((x) => x <= LIMIT))].sort((a, b) => a - b);
 }
+
+// Decompose the same right-hand derivative, separating rate changes from base changes.
+export function breakdown(w, r, j, opts = {}) {
+  const a = w + 0.001,
+    b = w + 0.002,
+    lo = taxes(a, r, j, opts),
+    hi = taxes(b, r, j, opts);
+  const slope = (x, y) => Math.round((y - x) * 1e9) / 1e6;
+  const fedAll = slope(lo.federal, hi.federal);
+  const phase = opts.salt !== false && a >= 505000 && a < saltEnd(j);
+  const federal = phase ? Math.round((fedAll / 1.3) * 1e6) / 1e6 : fedAll;
+  const local = slope(lo.local, hi.local),
+    d = j ? 16050 : 8000;
+  const municipal =
+    r === 2
+      ? slope(progressive(a - d, city[j]), progressive(b - d, city[j]))
+      : 0;
+  const nyApplies =
+    r === 2 || r === 3 || (r === 1 && newYork(a, j) > jersey(a, j));
+  const state = nyApplies
+    ? slope(progressive(a - d, ny[j]), progressive(b - d, ny[j]))
+    : local;
+  const medicare = 0.0145 + (a > (j ? 250000 : 200000) ? 0.009 : 0);
+  const clean = (x) => Math.round(x * 1e6) / 1e6;
+  return {
+    federal,
+    salt: clean(fedAll - federal),
+    state,
+    recapture: clean(local - state - municipal),
+    municipal,
+    social: clean(slope(lo.fica, hi.fica) - medicare),
+    medicare: clean(medicare),
+    insurance: slope(lo.ins, hi.ins),
+  };
+}
