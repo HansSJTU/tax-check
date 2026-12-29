@@ -197,7 +197,10 @@ function shadeArea(w) {
       : "";
   // Clear the early steps, easing back toward the axis for narrow selections.
   const inset = Math.min(56, Math.max(15, (x - left) * 0.26));
-  const taxX = Math.max(left + inset, bottom - Y(0.0765) < 22 ? X(40400) + 3 : left);
+  const taxX = Math.max(
+    left + inset,
+    bottom - Y(0.0765) < 22 ? X(40400) + 3 : left,
+  );
   const taxLabel =
     x - taxX > 27
       ? `<text x="${taxX}" y="${bottom - 9}" fill="#3559a4" font-size="12" font-weight="600">Tax</text>`
@@ -274,7 +277,9 @@ function update(w, editing = false) {
             .map(
               (k) =>
                 "<td>" +
-                (k === "avg" ? pct(t.avg) : money((k === "net" ? net : t[k]) / s.period)) +
+                (k === "avg"
+                  ? pct(t.avg)
+                  : money((k === "net" ? net : t[k]) / s.period)) +
                 "</td>",
             )
             .join("") +
@@ -331,8 +336,103 @@ function clearEvent() {
     .querySelectorAll(".event.on")
     .forEach((el) => el.classList.remove("on"));
 }
+function jumpReason(list) {
+  const reasons = [];
+  if (list.some((p) => p.x <= 20000))
+    reasons.push("超过申报门槛后，新泽西州开始对全年应税收入计税。");
+  if (list.some((p) => p.x > 20000))
+    reasons.push("纽约州一次性收回部分低税档优惠。");
+  if (list.every((p) => p.x === 1085550))
+    reasons.push("本次按 $30,172 × 16% 计算，约为 $4,828。");
+  return reasons.join("");
+}
+function describeJump(list) {
+  const rows = new Map();
+  for (const { x, delta, r, j } of list) {
+    const key = [x, j, Math.round(delta)].join("-");
+    if (!rows.has(key)) rows.set(key, { x, delta, j, places: [] });
+    const before = money(taxes(x, r, j, s).local);
+    const after = money(taxes(x + 1, r, j, s).local);
+    rows.get(key).places.push(
+      `<div class="tip-row tip-places"><span>${regions[r][0]} · ${status(j)}</span><span>${before} → ${after}</span></div>`,
+    );
+  }
+  return (
+    [...rows.values()]
+      .map(
+        ({ x, delta, places }) =>
+          `<div class="tip-row"><b>年薪超过 ${money(x)}</b><strong>+${money(delta)}</strong></div>
+     ${places.join("")}`,
+      )
+      .join("") +
+    `<p>${jumpReason(list)}</p><small>上方为跨过门槛前后的州及市税，已计入全年税费。</small>`
+  );
+}
+function attachJumpTip(btn, list, center, box) {
+  const anchor = document.createElement("div");
+  anchor.className = "jump-anchor";
+  const tip = document.createElement("div");
+  tip.className = "jump-tip";
+  tip.id = "jump-tip-" + list[0].x;
+  tip.setAttribute("role", "tooltip");
+  tip.innerHTML = describeJump(list);
+  tip.hidden = true;
+  btn.setAttribute("aria-describedby", tip.id);
+  anchor.append(btn, tip);
+  box.append(anchor);
+  const half = Math.max(...list.map((p) => Math.abs(chart.X(p.x) - center)));
+  btn.style.minWidth = 2 * half + 14 + "px";
+  anchor.style.left =
+    clamp(center - btn.offsetWidth / 2, 0, box.clientWidth - btn.offsetWidth) +
+    "px";
+  function show() {
+    box.querySelectorAll(".jump-tip").forEach((el) => (el.hidden = el !== tip));
+    const rect = btn.getBoundingClientRect();
+    const width = tip.offsetWidth,
+      height = tip.offsetHeight;
+    const spaceRight = box.clientWidth - anchor.offsetLeft - rect.width;
+    const low = rect.bottom + height + 9 > innerHeight;
+    tip.className = "jump-tip";
+    tip.style.removeProperty("top");
+    if (low && Math.max(spaceRight, anchor.offsetLeft) >= width) {
+      // Keep the spike visible on short screens by using space next to the axis.
+      const toRight = spaceRight >= anchor.offsetLeft;
+      const top = Math.max(8, Math.min(rect.top, innerHeight - height - 10));
+      tip.classList.add(toRight ? "to-right" : "to-left");
+      tip.style.left = (toRight ? rect.width : -width) + "px";
+      tip.style.top = top - rect.top + "px";
+      tip.style.setProperty(
+        "--arrow",
+        clamp(rect.top + rect.height / 2 - top, 14, height - 14) + "px",
+      );
+    } else {
+      const dx = clamp(center - width / 2, 0, box.clientWidth - width);
+      tip.style.left = dx - anchor.offsetLeft + "px";
+      tip.style.setProperty(
+        "--arrow",
+        clamp(center - dx, 14, width - 14) + "px",
+      );
+      tip.classList.toggle("above", low && rect.top > height + 9);
+    }
+  }
+  anchor.onpointerenter = (e) => {
+    if (e.pointerType !== "touch") show();
+  };
+  anchor.onpointerleave = () => {
+    tip.hidden = true;
+  };
+  btn.onfocus = () => {
+    if (btn.matches(":focus-visible")) show();
+  };
+  btn.onblur = () => {
+    tip.hidden = true;
+  };
+  btn.addEventListener("click", () => {
+    tip.hidden = true;
+  });
+}
 function events() {
-  const { X, top, bottom, left, right } = chart;
+  const { X, bottom, right } = chart;
   const groups = new Map();
   const box = $("events");
   box.hidden = s.metric !== 0;
@@ -371,11 +471,8 @@ function events() {
       "aria-label",
       xs.map(money).join("、") + " 后一次性增税 " + label,
     );
-    box.append(btn);
     const center = (X(xs[0]) + X(xs.at(-1))) / 2;
-    btn.style.left =
-      clamp(center - btn.offsetWidth / 2, 0, right - btn.offsetWidth / 2) +
-      "px";
+    attachJumpTip(btn, list, center, box);
     btn.onclick = () => {
       clearEvent();
       btn.classList.add("on");
@@ -408,6 +505,10 @@ function events() {
           )
           .join("");
       $("eventDetail").hidden = false;
+      $("eventDetail").insertAdjacentHTML(
+        "beforeend",
+        `<p>${jumpReason(list)}</p>`,
+      );
       $("eventDetail")
         .querySelectorAll(".thresholdPick")
         .forEach((p) => (p.onclick = () => locate(list[p.dataset.item])));
@@ -733,6 +834,13 @@ function expand(on) {
 }
 $("expand").onclick = () => expand(!$("chart").classList.contains("big"));
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const tip = document.querySelector(".jump-tip:not([hidden])");
+    if (tip) {
+      tip.hidden = true;
+      return;
+    }
+  }
   if (e.key === "Escape" && !document.querySelector("dialog[open]"))
     expand(false);
 });
