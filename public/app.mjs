@@ -312,7 +312,7 @@ function update(w, editing = false) {
   $("cursor").innerHTML =
     `<svg><path stroke="#33423e" stroke-dasharray="3 3" d="M${x} ${top}V${bottom}"/>
  ${points.map(({ r, v }) => `<circle cx="${x}" cy="${Y(v)}" r="${highlight === r ? 5 : 3.8}" fill="${regions[r][2]}" stroke="white" stroke-width="1.4" opacity="${highlight < 0 || r === highlight ? 1 : 0.1}"/>`).join("")}
- <rect x="${cx - width / 2}" y="${top - 29}" width="${width}" height="23" rx="5" fill="#e0f6ed"/><text x="${cx}" y="${top - 13}" font-size="12" font-weight="600" fill="#00664e" text-anchor="middle">${label}</text></svg>`;
+ <text x="${cx}" y="${top - 10}" font-size="13" font-weight="580" fill="#34433f" text-anchor="middle">${label}</text></svg>`;
 }
 function clearEvent() {
   $("eventDetail").hidden = true;
@@ -335,31 +335,36 @@ function events() {
   const vertices = [...groups.keys()].sort((a, b) => a - b);
   box.hidden = !vertices.length;
   box.innerHTML = "";
-  let last = left - 26,
-    paths = "";
-
+  box.style.top = bottom + "px";
+  const clusters = [];
+  let paths = "";
   for (const x of vertices) {
-    const list = groups.get(x),
-      amounts = [...new Set(list.map((p) => Math.round(p.delta)))].sort(
-        (a, b) => a - b,
-      );
+    const px = X(x);
+    const current = clusters.at(-1);
+    if (current && px - current.left < (right < 550 ? 54 : 74))
+      current.xs.push(x);
+    else clusters.push({ left: px, xs: [x] });
+    paths += `<path stroke="#cb905b" stroke-width="1.2" d="M${px} ${bottom - 6}v10"/><circle cx="${px}" cy="${bottom}" r="2.7" fill="#c58b54"/>`;
+  }
+  for (const cluster of clusters) {
+    const xs = cluster.xs;
+    const list = xs.flatMap((x) => groups.get(x));
+    const amounts = [...new Set(list.map((p) => Math.round(p.delta)))].sort(
+      (a, b) => a - b,
+    );
     const btn = document.createElement("button");
     btn.className = "event";
-    const label = amounts.map((n) => "+" + money(n)).join(" / ");
+    const label = "+" + money(amounts[0]) + (amounts.length > 1 ? " 起" : "");
     btn.textContent = label;
-    btn.setAttribute("aria-label", money(x) + " 后一次性增税 " + label);
-    box.append(btn);
-    const start = Math.max(
-      X(x) - btn.offsetWidth / 2,
-      last + (right < 400 ? 2 : 5),
+    btn.setAttribute(
+      "aria-label",
+      xs.map(money).join("、") + " 后一次性增税 " + label,
     );
-    btn.style.left = start + "px";
-    const cx = start + btn.offsetWidth / 2;
-    last = start + btn.offsetWidth;
-    paths += `<path stroke="#d88e53" stroke-width="1" opacity=".65" stroke-dasharray="2 4" d="M${X(x)} ${top}V${bottom}"/>`;
-    const stem = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    stem.innerHTML = `<path fill="none" stroke="#dfab7f" d="M${cx} 0L${X(x)} 12"/>`;
-    box.append(stem);
+    box.append(btn);
+    const center = (X(xs[0]) + X(xs.at(-1))) / 2;
+    btn.style.left =
+      clamp(center - btn.offsetWidth / 2, 0, right - btn.offsetWidth / 2) +
+      "px";
     btn.onclick = () => {
       clearEvent();
       btn.classList.add("on");
@@ -367,27 +372,37 @@ function events() {
         list.find(({ r, j }) => 2 * r + j === s.area) ||
         list.find(({ r }) => r === Math.floor(s.area / 2)) ||
         list[0];
-      s.area = 2 * affected.r + affected.j;
-      $("areaPlan").value = s.area;
-      s.w = x + 1;
-      preview = null;
-      setLock(true);
-      update(s.w);
+      const locate = ({ r, j, x }) => {
+        s.area = 2 * r + j;
+        $("areaPlan").value = s.area;
+        s.w = x + 1;
+        preview = null;
+        setLock(true);
+        update(s.w);
+      };
+      locate(affected);
       $("eventDetail").innerHTML =
-        `<button id="dismiss" aria-label="关闭明细">${icon("close")}</button><b>年薪超过 ${money(x)} · ${x <= 20000 ? "NJ 申报门槛" : "纽约州税收优惠追回"}</b>` +
-        list
+        `<button id="dismiss" aria-label="关闭明细">${icon("close")}</button>` +
+        xs
           .map(
-            ({ r, j, delta }) =>
-              `<div>${labelFor(r, j)}${s.mode === 2 ? "" : " · " + status(j)}　州及市税 ${money(taxes(x, r, j, s).local)} → ${money(taxes(x + 1, r, j, s).local)}　<b>一次性 +${money(delta)}</b></div>`,
+            (x) =>
+              `<b>年薪超过 ${money(x)} · ${x <= 20000 ? "NJ 申报门槛" : "纽约州税收优惠追回"}</b>` +
+              groups
+                .get(x)
+                .map((p) => {
+                  const { r, j, delta } = p;
+                  return `<div><button class="thresholdPick" data-item="${list.indexOf(p)}">${labelFor(r, j)}${s.mode === 2 ? "" : " · " + status(j)} ↗</button>　州及市税 ${money(taxes(x, r, j, s).local)} → ${money(taxes(x + 1, r, j, s).local)}　<b>一次性 +${money(delta)}</b></div>`;
+                })
+                .join(""),
           )
           .join("");
       $("eventDetail").hidden = false;
+      $("eventDetail")
+        .querySelectorAll(".thresholdPick")
+        .forEach((p) => (p.onclick = () => locate(list[p.dataset.item])));
       $("dismiss").onclick = clearEvent;
     };
   }
-  const title = document.createElement("span");
-  title.textContent = "一次性增税";
-  box.append(title);
   return paths;
 }
 function draw() {
@@ -400,8 +415,11 @@ function draw() {
   }
   const spike =
     s.metric === 0 && s.mode !== 1 && s.domain > 1085550 && s.mask & 14;
-  const top = 37,
-    bottom = height - 39,
+  const hasEvents =
+    s.metric === 0 &&
+    plans.some(({ r, j }) => jumps(r, j).some((p) => p.x <= s.domain));
+  const top = 29,
+    bottom = height - (hasEvents ? 59 : 36),
     left = small ? 36 : 47,
     right = width - (small ? 15 : 23);
   const ceiling =
@@ -431,7 +449,7 @@ function draw() {
   for (let i = 0; i <= ticks; i++) {
     const w = (i * s.domain) / ticks,
       x = X(w);
-    html += `<path d="M${x} ${top}V${bottom}" stroke="#eef1f0" stroke-dasharray="3 5"/><text x="${x}" y="${bottom + 23}" text-anchor="middle">${compact(w)}</text>`;
+    html += `<path d="M${x} ${top}V${bottom}" stroke="#eef1f0" stroke-dasharray="3 5"/><text x="${x}" y="${bottom + (hasEvents ? 44 : 23)}" text-anchor="middle">${compact(w)}</text>`;
   }
   html += "</g>";
   html += events();
