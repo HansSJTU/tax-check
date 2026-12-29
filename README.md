@@ -29,3 +29,7 @@
 
 - Variables 中的 `CLOUDFLARE_ACCOUNT_ID` 指向托管 taxcheck-us 的 Cloudflare 账号。
 - Secrets 中的 `CLOUDFLARE_API_TOKEN` 使用该账号的 Cloudflare Pages 编辑权限。轮换令牌后更新此项即可。
+
+## 许可证
+
+[MIT](LICENSE)
