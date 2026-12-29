@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TaxCheck · 2026 美国综合税率对比</title>
+    <meta
+      name="description"
+      content="拖动年薪，对比 NJ、纽约、加州和华盛顿州的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
+    />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <img src="mark.svg" width="34" height="34" alt="" />TaxCheck
+        </div>
+        <nav>
+          <button data-open="method"><i data-i="book"></i>计算说明</button
+          ><button id="share"><i data-i="link"></i>分享方案</button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <h1>美国综合税率对比 <small>2026</small></h1>
+        <div class="seg filing" id="mode" role="group" aria-label="申报方式">
+          <button data-v="0"><i data-i="user"></i>单身</button
+          ><button data-v="1"><i data-i="users"></i>夫妻合报</button
+          ><button data-v="2"><i data-i="compare"></i>对比</button>
+        </div>
+      </div>
+      <div class="dashboard">
+        <aside class="card">
+          <div class="line">
+            <label for="income" id="salaryLabel">税前年薪</label
+            ><button class="muted" id="reset">
+              <i data-i="reset"></i>重置
+            </button>
+          </div>
+          <div class="salary">
+            <span>$</span
+            ><input
+              type="text"
+              inputmode="numeric"
+              id="income"
+              aria-labelledby="salaryLabel"
+              autocomplete="off"
+              maxlength="14"
+            /><i data-i="pen"></i>
+          </div>
+          <input
+            type="range"
+            id="range"
+            min="0"
+            max="2000000"
+            step="1000"
+            aria-label="调整年薪"
+          />
+          <div class="line ticks"><span>$0</span><span>$2M</span></div>
+          <div id="splitBox" hidden>
+            <div class="line">
+              <label for="split">夫妻工资比例</label
+              ><button id="half">平分</button>
+            </div>
+            <input
+              type="range"
+              id="split"
+              min="0"
+              max="100"
+              aria-label="第一人收入占比"
+            />
+            <div class="line ticks" id="shares"></div>
+          </div>
+          <div class="line areaHead">
+            <b>对比地区</b><button id="selectAll"></button>
+          </div>
+          <div id="choices"></div>
+          <button id="settings" data-open="options">
+            <i data-i="settings"></i>计算设置<span id="deductLabel"></span
+            ><i data-i="right"></i>
+          </button>
+        </aside>
+        <section class="card chart" id="chart">
+          <div class="toolbar">
+            <div id="metric" role="group" aria-label="图表指标">
+              <button data-v="0">边际税率</button
+              ><button data-v="1">平均税率</button
+              ><button data-v="2">税后收入</button>
+            </div>
+            <div class="tools">
+              <div class="seg" id="domain" role="group" aria-label="横轴范围">
+                <button data-v="500000">$500K</button
+                ><button data-v="1000000">$1M</button
+                ><button data-v="2000000">$2M</button>
+              </div>
+              <button id="expand" title="放大图表" aria-label="放大图表">
+                <i data-i="expand"></i>
+              </button>
+            </div>
+          </div>
+          <div class="subline">
+            <span id="hint"></span><span id="styles"></span>
+          </div>
+          <div
+            id="plot"
+            tabindex="0"
+            role="slider"
+            aria-label="在图表上选择年薪"
+            aria-valuemin="0"
+          >
+            <svg id="lines" aria-hidden="true"></svg>
+            <div id="cursor"></div>
+            <div id="readout" hidden></div>
+          </div>
+          <div class="legend">
+            <button id="jumpLink">
+              <span class="diamond"></span>一次性增税</button
+            ><button id="saltLink" data-open="options">
+              <span class="stripe"></span>SALT 扣除递减</button
+            ><span class="instructions"
+              ><i data-i="pointer"></i>悬停预览，点击固定</span
+            >
+          </div>
+        </section>
+      </div>
+      <section class="card details">
+        <div class="tablehead">
+          <h2>税费明细<span id="amount"></span></h2>
+          <div class="tools">
+            <div class="seg" id="period" role="group" aria-label="显示周期">
+              <button data-v="1">全年</button><button data-v="12">月均</button>
+            </div>
+            <button id="download" title="导出 CSV" aria-label="导出 CSV">
+              <i data-i="download"></i>
+            </button>
+          </div>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>地区</th>
+                <th>联邦所得税</th>
+                <th>州及市税</th>
+                <th>FICA</th>
+                <th>州保险</th>
+                <th>税费合计</th>
+                <th>平均税率</th>
+                <th>税后收入</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card thresholds" id="thresholds">
+        <details id="jumpDetails">
+          <summary>
+            <i data-i="activity"></i>增税门槛与税率尖峰<i data-i="down"></i>
+          </summary>
+          <div id="jumpList"></div>
+        </details>
+      </section>
+      <footer>
+        TaxCheck &nbsp; · &nbsp; 2026 纳税年度 &nbsp; · &nbsp; W-2
+        工资估算<button data-open="method">
+          计算说明与数据来源<i data-i="right"></i>
+        </button>
+      </footer>
+    </main>
+    <dialog id="options">
+      <div class="line">
+        <h2>计算设置</h2>
+        <button aria-label="关闭" class="close"><i data-i="close"></i></button>
+      </div>
+      <h3>联邦所得税扣除</h3>
+      <label class="option"
+        ><input name="deduct" type="radio" value="1" /><span
+          >用满 SALT 额度<small
+            >假设州及地方税足够抵满上限。年收入超过 $505,000
+            后额度逐步下降，标准扣除更高时自动切换。</small
+          ></span
+        ></label
+      >
+      <label class="option"
+        ><input name="deduct" type="radio" value="0" /><span
+          >仅用标准扣除<small>单身 $16,100，夫妻合报 $32,200。</small></span
+        ></label
+      >
+      <label class="option"
+        ><input type="checkbox" id="cares" /><span
+          >计入 WA Cares<small
+            >华盛顿州长期护理保险，占工资的 0.58%。</small
+          ></span
+        ></label
+      >
+      <button class="primary close">完成</button>
+    </dialog>
+    <dialog id="method">
+      <div class="line">
+        <h2>计算说明</h2>
+        <button aria-label="关闭" class="close"><i data-i="close"></i></button>
+      </div>
+      <h3>如何读图</h3>
+      <p>
+        边际税率表示下一美元工资中要缴多少税费。平均税率是全年税费除以税前年薪。税后收入已减去表中四项税费。点击图表固定年薪，也可以用左右方向键微调。
+      </p>
+      <h3>收入与扣除</h3>
+      <p>
+        按 2026 年全年 W-2
+        工资估算，每人一份工作。合报时，新增工资也按所选比例分配。默认假设 SALT
+        可抵满 $40,400，超过 $505,000 的收入每增加 $1，扣除上限减少 $0.30，最低
+        $10,000。与标准扣除取高，可在计算设置中改为仅用标准扣除。
+      </p>
+      <h3>地区差异</h3>
+      <p>
+        NJ (NY work)
+        假设居住在新泽西、工资全部来自纽约州，抵免后按两州所得税的较高者估算。只有
+        NYC 计入纽约市居民税。NY (outside NYC)
+        不含地方附加税。纽约与加州使用州标准扣除，新泽西每人免税
+        $1,000。未计其他抵免和扣除。纽约税收优惠追回按连续比例估算，单独标注门槛处的跳增。
+      </p>
+      <h3>FICA 与州保险</h3>
+      <p>
+        社保税为每人前 $184,500 的 6.2%，Medicare 为 1.45%，单身超过 $200,000
+        或合报超过 $250,000 的部分另计 0.9%。按工作州计算雇员保险，纽约含 PFL
+        和按全年均匀发薪估算的 DBL，新泽西含 UI、DI 和 FLI，加州含
+        SDI，华盛顿州含 PFML 和可选的 WA Cares。
+      </p>
+      <h3>官方资料</h3>
+      <div class="links">
+        <a href="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf">联邦税档</a
+        ><a
+          href="https://www.irs.gov/forms-pubs/correction-to-state-and-local-income-tax-deduction-amount-in-the-2026-form-1040-es"
+          >SALT</a
+        ><a href="https://www.ssa.gov/cola/factsheets/2026.html">社保</a
+        ><a href="https://www.irs.gov/taxtopics/tc763">Medicare</a>
+        <a href="https://www.nj.gov/treasury/taxation/taxtables.shtml"
+          >NJ 税档</a
+        ><a href="https://www.nj.gov/treasury/taxation/njit14.shtml">跨州抵免</a
+        ><a href="https://www.nj.gov/labor/ea/employer-services/rate-info/"
+          >NJ 保险</a
+        >
+        <a
+          href="https://www.tax.ny.gov/forms/html-instructions/2026/it/it201i-2026.htm"
+          >NY 与 NYC 税档</a
+        ><a href="https://paidfamilyleave.ny.gov/2026">NY PFL</a
+        ><a
+          href="https://www.wcb.ny.gov/content/main/DisabilityBenefits/employer-disability-benefits.jsp"
+          >NY DBL</a
+        >
+        <a
+          href="https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf"
+          >CA 税档</a
+        ><a href="https://edd.ca.gov/en/Payroll_Taxes/Rates_and_Withholding/"
+          >CA SDI</a
+        >
+        <a href="https://paidleave.wa.gov/estimate-your-paid-leave-payments/"
+          >WA PFML</a
+        ><a href="https://wacaresfund.wa.gov/how-it-works">WA Cares</a>
+      </div>
+    </dialog>
+    <dialog id="shareBox">
+      <div class="line">
+        <h2>分享方案</h2>
+        <button class="close" aria-label="关闭"><i data-i="close"></i></button>
+      </div>
+      <p>链接包含当前年薪、地区和计算设置。</p>
+      <input id="shareUrl" readonly aria-label="方案链接" /><button
+        class="primary"
+        id="copy"
+      >
+        复制链接
+      </button>
+    </dialog>
+  </body>
+</html>
