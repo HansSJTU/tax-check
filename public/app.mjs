@@ -86,32 +86,53 @@ const defaults = {
   area: 2 * nyc,
 };
 const s = { ...defaults };
-const params = new URLSearchParams(location.hash.slice(1));
-for (const key in s) {
-  if (!params.has(key)) continue;
-  const v = Number(params.get(key));
-  const valid = {
-    mode: [0, 1, 2],
-    metric: [0, 1, 2],
-    view: [0, 1, 2],
-    domain: [500000, 1000000, LIMIT],
-    period: [1, 12],
-    salt: [0, 1],
-    cares: [0, 1],
-  }[key];
-  if (
-    valid
-      ? valid.includes(v)
-      : Number.isInteger(v) &&
-        v >= 0 &&
-        v <= { w: LIMIT, split: 100, mask: 63, area: 11 }[key]
-  )
-    s[key] = typeof s[key] === "boolean" ? !!v : v;
+function readLink() {
+  Object.assign(s, defaults);
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const key in s) {
+    if (!params.has(key)) continue;
+    const v = Number(params.get(key));
+    const valid = {
+      mode: [0, 1, 2],
+      metric: [0, 1, 2],
+      view: [0, 1, 2],
+      domain: [500000, 1000000, LIMIT],
+      period: [1, 12],
+      salt: [0, 1],
+      cares: [0, 1],
+    }[key];
+    if (
+      valid
+        ? valid.includes(v)
+        : Number.isInteger(v) &&
+          v >= 0 &&
+          v <= { w: LIMIT, split: 100, mask: 63, area: 11 }[key]
+    )
+      s[key] = typeof s[key] === "boolean" ? !!v : v;
+  }
+  fit();
 }
 const fit = () => {
   if (s.w > s.domain) s.domain = s.w > 1e6 ? LIMIT : 1e6;
 };
-fit();
+const stateHash = () => {
+  const q = new URLSearchParams();
+  for (const key in s) q.set(key, Number(s[key]));
+  return "#" + q;
+};
+// Keep the address in step with the plan so a refresh or bookmark restores it.
+let saveTimer;
+function saveLink() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const hash = Object.keys(s).some((key) => s[key] !== defaults[key])
+      ? stateHash()
+      : "";
+    if (hash !== location.hash)
+      history.replaceState(null, "", location.pathname + location.search + hash);
+  }, 250);
+}
+readLink();
 const modes = () => (s.mode === 2 ? [0, 1] : [s.mode]);
 const chosen = (r) => !!(s.mask & (1 << r));
 let plans = [],
@@ -127,7 +148,6 @@ function setWage(w, editing = false) {
   fit();
   if (before !== s.domain) {
     render();
-    if (editing) $("income").value = s.w;
   } else update(s.w, editing);
 }
 
@@ -228,9 +248,12 @@ function update(w, editing = false) {
       $("income").value.length -
         0.4 * ($("income").value.split(",").length - 1),
     ) + "ch";
+  saveLink();
   $("range").value = w;
+  $("range").setAttribute("aria-valuetext", money(w));
   $("range").style.setProperty("--fill", (w / LIMIT) * 100 + "%");
   $("shares").textContent = s.split + " / " + (100 - s.split);
+  $("split").setAttribute("aria-valuetext", s.split + " / " + (100 - s.split));
   $("shares").title =
     money((w * s.split) / 100) + " + " + money((w * (100 - s.split)) / 100);
   $("at").textContent = money(w);
@@ -295,23 +318,26 @@ function update(w, editing = false) {
     points.sort((a, b) => b.net - a.net);
     const first = points[0],
       last = points[points.length - 1];
-    const gap = (first.net - last.net) / s.period;
+    const gap = Math.round((first.net - last.net) / s.period);
+    const who = ({ r, j }) => `<span>${labelFor(r, j)}</span>`;
     $("rank").innerHTML =
       '<div class="lead">' +
       (points.length === 1
         ? "税后收入 <b>" + money(first.net / s.period) + "</b>"
-        : labelFor(first.r, first.j) +
-          " 比 " +
-          labelFor(last.r, last.j) +
-          (s.period === 1 ? " 每年" : " 每月") +
-          "多拿 <b>" +
-          money(gap) +
-          "</b>") +
+        : !gap
+          ? "所选方案到手金额相同"
+          : who(first) +
+            "比" +
+            who(last) +
+            (s.period === 1 ? "每年" : "每月") +
+            "多拿 <b>" +
+            money(gap) +
+            "</b>") +
       "</div>" +
       points
         .map(
           ({ r, j, net }) =>
-            `<div class="rankrow"><span>${labelFor(r, j)}</span><div class="track"><div style="width:${w ? (net / w) * 100 : 0}%;background:${regions[r][2]}"></div></div><b>${money(net / s.period)}</b><small>${net === first.net ? "最高" : "−" + money((first.net - net) / s.period)}</small></div>`,
+            `<div class="rankrow"><span>${labelFor(r, j)}</span><div class="track"><div style="width:${w ? (net / w) * 100 : 0}%;background:${regions[r][2]}"></div></div><b>${money(net / s.period)}</b><small>${!gap ? "" : net === first.net ? "最高" : "−" + money((first.net - net) / s.period)}</small></div>`,
         )
         .join("");
     return;
@@ -532,7 +558,7 @@ function draw() {
     plans.some(({ r, j }) => jumps(r, j).some((p) => p.x <= s.domain));
   const top = 29,
     bottom = height - (hasEvents ? 59 : 36),
-    left = small ? 36 : 47,
+    left = small ? 38 : 47,
     right = width - (small ? 15 : 23);
   const ceiling =
     s.metric === 2 ? s.domain * 0.8 : s.metric === 1 ? 0.5 : spike ? 1.2 : 1.03;
@@ -548,12 +574,12 @@ function draw() {
         : spike
           ? [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2]
           : [0, 0.2, 0.4, 0.6, 0.8, 1];
-  let html = `<defs><pattern id="shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="6" height="6" fill="#f5f8f7" fill-opacity=".24"/><path d="M0 0V6" stroke="#d8e2de" stroke-width="2"/></pattern></defs><g id="areaFill"></g><g font-size="${small ? 10 : 12}" fill="#7e8886">`;
+  let html = `<defs><pattern id="shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="6" height="6" fill="#f5f8f7" fill-opacity=".24"/><path d="M0 0V6" stroke="#d8e2de" stroke-width="2"/></pattern></defs><g id="areaFill"></g><g font-size="${small ? 11 : 12}" fill="#66716e">`;
   if (s.salt && s.domain > 505000 && s.metric === 0) {
     html += `<rect x="${X(505000)}" y="${top}" width="${X(saltEnd(s.mode === 1 ? 1 : 0)) - X(505000)}" height="${bottom - top}" fill="url(#shade)"/>`;
   }
   for (const y of yt) {
-    html += `<path stroke="#e2e7e5" stroke-dasharray="${y ? "4 4" : "none"}" d="M${left} ${Y(y)}H${right}"/><text text-anchor="end" x="${left - 10}" y="${Y(y) + 4}">${fmt(y)}</text>`;
+    html += `<path stroke="#e2e7e5" stroke-dasharray="${y ? "4 4" : "none"}" d="M${left} ${Y(y)}H${right}"/><text text-anchor="end" x="${left - (small ? 7 : 10)}" y="${Y(y) + 4}">${fmt(y)}</text>`;
   }
   if (s.metric === 0)
     html += `<path stroke="#607869" stroke-width="1.4" stroke-dasharray="7 5" d="M${left} ${Y(1)}H${right}"/>`;
@@ -720,10 +746,11 @@ function render() {
       })
       .join("");
   document.querySelectorAll(".choice").forEach((el, r) => {
-    el.onmouseenter = () => {
-      if (chosen(r)) focusRegion(r);
+    // Taps would leave the other curves dimmed, so only a real pointer highlights.
+    el.onpointerenter = (e) => {
+      if (e.pointerType === "mouse" && chosen(r)) focusRegion(r);
     };
-    el.onmouseleave = () => {
+    el.onpointerleave = () => {
       if (highlight !== -1) focusRegion(-1);
     };
   });
@@ -741,9 +768,17 @@ for (const id of ["mode", "metric", "domain", "period", "view"])
   };
 $("income").onfocus = (e) => e.target.select();
 $("income").oninput = (e) => {
-  const raw = e.target.value.replace(/[^0-9]/g, "");
-  e.target.value = raw ? Math.min(LIMIT, +raw) : "";
+  const el = e.target;
+  const digits = (text) => text.replace(/[^0-9]/g, "");
+  const raw = digits(el.value);
+  const before = digits(el.value.slice(0, el.selectionStart)).length;
+  el.value = raw ? money(Math.min(LIMIT, +raw)).slice(1) : "";
   setWage(+raw, true);
+  // Regrouping moves the caret, so put it back after the same digit.
+  let caret = 0;
+  for (let n = 0; n < before && caret < el.value.length; caret++)
+    if (el.value[caret] !== ",") n++;
+  el.setSelectionRange(caret, caret);
 };
 $("income").onkeydown = (e) => {
   if (e.key === "Enter") e.target.blur();
@@ -761,7 +796,6 @@ $("half").onclick = () => {
 $("reset").onclick = () => {
   setLock(false);
   Object.assign(s, defaults);
-  history.replaceState(null, "", location.pathname);
   render();
 };
 $("selectAll").onclick = () => {
@@ -789,12 +823,28 @@ function wageAt(e) {
     (right - left);
   return clamp(Math.round((fraction * s.domain) / 1000) * 1000, 0, s.domain);
 }
+let touch = null;
+$("plot").onpointerdown = (e) => {
+  touch =
+    e.pointerType === "touch"
+      ? { x: e.clientX, y: e.clientY, dragging: false }
+      : null;
+};
+$("plot").onpointercancel = () => {
+  if (touch) touch.dragging = false;
+};
 $("plot").onpointermove = (e) => {
-  if (locked || !s.mask) return;
+  if (!s.mask) return;
   if (e.pointerType === "touch") {
-    setWage(wageAt(e));
+    if (!touch) return;
+    // Wait for a sideways move so scrolling past the chart keeps the salary.
+    const dx = Math.abs(e.clientX - touch.x),
+      dy = Math.abs(e.clientY - touch.y);
+    touch.dragging ||= dx > 6 && dx > dy;
+    if (touch.dragging) setWage(wageAt(e));
     return;
   }
+  if (locked) return;
   if (document.activeElement === $("income")) return;
   const w = wageAt(e);
   if (w === preview) return;
@@ -810,7 +860,8 @@ $("plot").onclick = (e) => {
   preview = null;
   const wasLocked = locked;
   setWage(wageAt(e));
-  setLock(!wasLocked);
+  // Touch has no hover to pause, so a tap only picks the salary.
+  setLock(!touch && !wasLocked);
 };
 $("plot").onkeydown = (e) => {
   const delta = e.shiftKey ? 10000 : 1000;
@@ -844,10 +895,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector("dialog[open]"))
     expand(false);
 });
+const scrolling = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 $("jumpLink").onclick = () => {
   expand(false);
   $("jumpDetails").open = true;
-  $("thresholds").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("thresholds").scrollIntoView({ behavior: scrolling(), block: "start" });
 };
 $("jumpList").onclick = (e) => {
   if (!e.target.dataset.w) return;
@@ -858,12 +911,10 @@ $("jumpList").onclick = (e) => {
   s.metric = 0;
   fit();
   render();
-  $("chart").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("chart").scrollIntoView({ behavior: scrolling(), block: "center" });
 };
 $("share").onclick = () => {
-  const q = new URLSearchParams();
-  for (const key in s) q.set(key, Number(s[key]));
-  $("shareUrl").value = location.origin + location.pathname + "#" + q;
+  $("shareUrl").value = location.origin + location.pathname + stateHash();
   $("copy").textContent = "复制链接";
   $("shareBox").showModal();
 };
@@ -946,6 +997,12 @@ $("follow").onclick = () => {
   setLock(!locked);
   clearEvent();
 };
+addEventListener("hashchange", () => {
+  clearTimeout(saveTimer);
+  setLock(false);
+  readLink();
+  render();
+});
 setLock(false);
 render();
 new ResizeObserver(() => {

@@ -8,15 +8,23 @@
       name="description"
       content="拖动年薪，对比 NJ、纽约、加州和华盛顿州的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
     />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="TaxCheck · 2026 美国综合税率对比" />
+    <meta
+      property="og:description"
+      content="拖动年薪，对比 NJ、纽约、加州和华盛顿州的边际税率、平均税率和税后收入。"
+    />
     <link rel="icon" href="mark.svg" />
+    <link rel="modulepreload" href="tax.mjs" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.mjs"></script>
   </head>
   <body>
     <header class="wrap">
-      <div class="wordmark">
+      <h1 class="wordmark">
         <img src="mark.svg" alt="" />TaxCheck<span>US / 2026</span>
-      </div>
+      </h1>
       <nav id="view" aria-label="视图">
         <button data-v="0">税率曲线</button><button data-v="1">到手对比</button
         ><button data-v="2">税费明细</button>
@@ -131,8 +139,8 @@
             ><button id="saltLink" data-open="options">
               <span class="stripe"></span>SALT 递减</button
             ><button id="follow">
-              <i data-i="pointer"></i><span>悬停跟随 · 点击锁定</span>
-            </button>
+              <i data-i="pointer"></i><span>悬停跟随 · 点击锁定</span></button
+            ><span id="touchHint">轻触或左右拖动选年薪</span>
           </div>
         </div>
         <div id="eventDetail" hidden></div>

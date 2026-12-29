@@ -1,7 +1,7 @@
 :root {
   --ink: #182222;
   --line: #e3e8e6;
-  --muted: #75807e;
+  --muted: #5f6b68;
   --green: #007c5c;
   --blue: var(--green);
   color: var(--ink);
@@ -192,14 +192,14 @@ nav .active:after {
   gap: 4px;
 }
 .inputBox span {
-  color: #8d9795;
+  color: #7c8785;
   font-weight: 460;
   font-size: 0.85em;
 }
 .inputBox label {
   cursor: text;
   padding: 10px 6px;
-  color: #8f9896;
+  color: #7c8785;
 }
 .inputBox input {
   font: inherit;
@@ -220,15 +220,25 @@ nav .active:after {
 input[type="range"] {
   appearance: none;
   width: 100%;
-  height: 4px;
+  height: 28px;
   display: block;
-  margin: 0;
+  margin: -12px 0;
+  background: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--track, 4px);
   background: linear-gradient(90deg, #099672 var(--fill), #e8eeec var(--fill));
   border-radius: 4px;
-  cursor: pointer;
+}
+input[type="range"]::-moz-range-track {
+  height: var(--track, 4px);
+  background: linear-gradient(90deg, #099672 var(--fill), #e8eeec var(--fill));
+  border-radius: 4px;
 }
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
+  margin-top: calc((var(--track, 4px) - 17px) / 2);
   width: 17px;
   height: 17px;
   background: var(--green);
@@ -252,7 +262,7 @@ input[type="range"]::-moz-range-thumb {
 }
 #presets button {
   font-size: 12px;
-  color: #798583;
+  color: var(--muted);
   padding: 3px 2px;
 }
 #presets button:hover {
@@ -294,8 +304,8 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink);
 }
 #split {
-  margin-top: 6px;
-  height: 3px;
+  margin-top: -6px;
+  --track: 3px;
 }
 .toolbar {
   padding: 24px 0 19px;
@@ -307,7 +317,7 @@ input[type="range"]::-moz-range-thumb {
 #metric button {
   font-size: 16px;
   font-weight: 500;
-  color: #8a9592;
+  color: var(--muted);
   line-height: 1.3;
 }
 #metric .active {
@@ -322,7 +332,7 @@ input[type="range"]::-moz-range-thumb {
   gap: 21px;
 }
 .tools > button {
-  color: #6f7b77;
+  color: var(--muted);
 }
 .tools > button:hover {
   color: var(--green);
@@ -405,7 +415,7 @@ input[type="range"]::-moz-range-thumb {
 td small,
 .rankrow span small,
 .lead small {
-  color: #73807c;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -605,7 +615,7 @@ td small,
 #formula i {
   font-size: 21px;
   font-weight: 400;
-  color: #899692;
+  color: var(--muted);
   font-style: normal;
 }
 #formula i:after {
@@ -621,14 +631,26 @@ td small,
 .note,
 footer {
   gap: 23px;
-  color: #78847f;
+  color: var(--muted);
   font-size: 12px;
 }
 .legend {
   min-height: 42px;
 }
-#follow {
+#follow,
+#touchHint {
   margin-left: auto;
+}
+#touchHint {
+  display: none;
+}
+@media (hover: none) {
+  #follow {
+    display: none;
+  }
+  #touchHint {
+    display: inline;
+  }
 }
 .locked {
   color: var(--green);
@@ -692,7 +714,7 @@ td {
 }
 th {
   font-size: 13px;
-  color: #75817d;
+  color: var(--muted);
   font-weight: 460;
 }
 th:first-child,
@@ -705,11 +727,11 @@ td:last-child {
   padding-right: 0;
 }
 td:nth-child(2),
-td:last-child {
+#parts td:last-child {
   font-weight: 640;
 }
 .zero {
-  color: #bec6c3;
+  color: #9aa5a1;
 }
 tr:hover td {
   background: #f7faf9;
@@ -795,7 +817,7 @@ body:has(dialog[open]) {
 .lead {
   font-size: 18px;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 8px;
   padding: 26px 0;
   border-top: 1px solid var(--line);
 }
@@ -826,7 +848,7 @@ body:has(dialog[open]) {
   min-width: 106px;
 }
 .rankrow > small {
-  color: #7d8783;
+  color: var(--muted);
   width: 90px;
   text-align: right;
 }
@@ -1062,17 +1084,17 @@ dialog p,
     display: none;
   }
   .cash > label {
-    font-size: 11px;
+    font-size: 12px;
   }
   .seg {
     padding: 3px;
   }
   .seg button {
-    font-size: 11px;
-    padding: 7px 8px;
+    font-size: 12px;
+    padding: 8px;
   }
   #splitBox {
-    font-size: 11px;
+    font-size: 12px;
     padding-top: 4px;
   }
   .toolbar {
@@ -1090,7 +1112,7 @@ dialog p,
     color: var(--green);
   }
   #domain button {
-    font-size: 11px;
+    font-size: 12px;
     padding: 4px 7px;
   }
   .tools {
@@ -1119,7 +1141,7 @@ dialog p,
     font-size: 16px;
   }
   .name small {
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: -0.3px;
   }
   .name {
@@ -1129,11 +1151,11 @@ dialog p,
     height: clamp(280px, 37vh, 390px);
   }
   .event {
-    font-size: 10px;
+    font-size: 11px;
   }
   .legend {
-    gap: 10px;
-    font-size: 10px;
+    gap: 4px 10px;
+    font-size: 11px;
     flex-wrap: wrap;
   }
   #jumpLink i,
@@ -1145,9 +1167,13 @@ dialog p,
     padding: 10px 12px;
     margin-top: 0;
   }
+  #areaPlan,
+  #shareUrl {
+    /* iOS zooms the page when a focused field is under 16px. */
+    font-size: 16px;
+  }
   #areaPlan {
     max-width: 100%;
-    font-size: 12px;
     padding: 4px 8px;
     margin-bottom: 9px;
   }
@@ -1162,7 +1188,7 @@ dialog p,
     letter-spacing: -0.35px;
   }
   #formula small {
-    font-size: 10px;
+    font-size: 11px;
   }
   #formula div:last-child {
     padding-left: 2%;
@@ -1195,10 +1221,18 @@ dialog p,
     background: white;
     border-right: 1px solid var(--line);
   }
-  td small {
-    display: block;
-    margin-left: 13px;
-    font-size: 10px;
+  td small,
+  .rankrow > span small {
+    font-size: 11px;
+  }
+  /* Break before the qualifier but keep the filing status beside it. */
+  td small::before,
+  .rankrow > span small::before {
+    content: "\A";
+    white-space: pre;
+  }
+  td small::before {
+    content: "\A\2003";
   }
   .dot {
     margin-right: 5px;
@@ -1213,12 +1247,12 @@ dialog p,
     width: 100%;
   }
   footer {
-    font-size: 11px;
+    font-size: 12px;
     gap: 12px;
     flex-wrap: wrap;
   }
   .note {
-    font-size: 11px;
+    font-size: 12px;
   }
   .lead {
     font-size: 14px;
@@ -1233,9 +1267,8 @@ dialog p,
   .rankrow > span {
     width: 100px;
   }
-  .rankrow > span small {
-    display: block;
-    font-size: 10px;
+  .dual ~ #rank .rankrow > span {
+    width: 112px;
   }
   .rankrow b {
     font-size: 13px;
@@ -1245,6 +1278,30 @@ dialog p,
     font-size: 11px;
     width: 60px;
   }
+  .seg button,
+  .tools button,
+  #metric button,
+  #presets button,
+  .legend button,
+  .note button,
+  footer button,
+  .jump button,
+  #precision {
+    min-height: 34px;
+  }
+  .actions button,
+  #expand,
+  #download {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  #expand,
+  #download {
+    margin-right: -9px;
+  }
+  #presets {
+    padding-top: 4px;
+  }
 }
 @media (max-width: 390px) {
   .wrap {
@@ -1252,9 +1309,6 @@ dialog p,
   }
   .choice {
     padding-left: 6px;
-  }
-  .name small {
-    font-size: 8px;
   }
   #metric {
     gap: 8px;
