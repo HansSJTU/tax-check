@@ -155,8 +155,20 @@ nav .active:after {
   gap: 23px;
   color: #43524e;
 }
-.actions button {
+.actions button,
+#source {
   font-size: 13px;
+}
+#source {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+#source:hover {
+  color: var(--green);
 }
 #share,
 .primary {
@@ -795,16 +807,6 @@ footer {
 footer span button {
   display: inline;
 }
-#source {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: inherit;
-  text-decoration: none;
-}
-#source:hover {
-  color: var(--green);
-}
 footer > button:last-child {
   margin-left: auto;
 }
@@ -973,7 +975,8 @@ dialog p,
   .dual strong {
     font-size: 18px;
   }
-  .wordmark span {
+  .wordmark span,
+  #source span {
     display: none;
   }
   .seg button {
@@ -1258,12 +1261,8 @@ dialog p,
   }
   footer {
     font-size: 12px;
-    gap: 4px 12px;
+    gap: 12px;
     flex-wrap: wrap;
-  }
-  /* Fill the first row so the GitHub link pairs with reset on the second. */
-  footer > span {
-    flex: 1 0 calc(100% - 140px);
   }
   .note {
     font-size: 12px;
@@ -1299,12 +1298,15 @@ dialog p,
   .legend button,
   .note button,
   footer button,
-  #source,
   .jump button,
   #precision {
     min-height: 34px;
   }
+  .actions {
+    gap: 6px;
+  }
   .actions button,
+  #source,
   #expand,
   #download {
     min-width: 36px;
