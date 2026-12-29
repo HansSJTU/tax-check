@@ -374,10 +374,16 @@ input[type="range"]::-moz-range-thumb {
   margin: 0;
 }
 .choice:has(input:not(:checked)) {
-  opacity: 0.35;
+  color: var(--muted);
+  align-content: center;
 }
-.choice:has(input:not(:checked)) .name {
-  text-decoration: line-through;
+.choice input:not(:checked) {
+  height: 14px;
+  background: linear-gradient(currentColor,currentColor) center/10px 1.5px no-repeat,
+    linear-gradient(currentColor,currentColor) center/1.5px 10px no-repeat;
+}
+.choice:has(input:not(:checked)) strong {
+  display: none;
 }
 .choice:hover .name {
   color: var(--c);

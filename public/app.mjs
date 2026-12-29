@@ -69,8 +69,11 @@ const compact = (n) =>
 const tag = (r) => regions[r][0].replace(/ (\(.+\))/, " <small>$1</small>");
 const dot = (r) => `<span class="dot" style="--c:${regions[r][2]}"></span>`;
 const status = (j) => (j ? "合报" : "单身");
+// Whole-dollar annual figures should add back to gross pay, even at 50 cents.
+const annualNet = (w, t) => w - Math.round(t.total);
+const nyc = regions.findIndex(([name]) => name === "NYC");
 const defaults = {
-  w: 350000,
+  w: LIMIT,
   split: 50,
   mode: 0,
   metric: 0,
@@ -78,9 +81,9 @@ const defaults = {
   period: 1,
   salt: true,
   cares: true,
-  mask: 63,
+  mask: 1 << nyc,
   view: 0,
-  area: 0,
+  area: 2 * nyc,
 };
 const s = { ...defaults };
 const params = new URLSearchParams(location.hash.slice(1));
@@ -173,7 +176,7 @@ function shadeArea(w) {
     ["曲线下面积", base],
     ["一次性增税", extra],
     ["总税费", t.total],
-    ["Take-home", t.net],
+    ["Take-home", annualNet(w, t)],
   ];
   $("formula").innerHTML = cells
     .map(([k, v], i) => `<div><small>${k}</small><b>${money(v)}</b></div>`)
@@ -192,8 +195,9 @@ function shadeArea(w) {
     x - left > 93
       ? `<text x="${left + 10}" y="${y + 21}" fill="#067056" font-size="12" font-weight="600">Take-home</text>`
       : "";
-  // Keep the label below the first step even on short, zoomed-in charts.
-  const taxX = bottom - Y(0.0765) < 22 ? Math.max(left + 10, X(40400) + 3) : left + 10;
+  // Clear the early steps, easing back toward the axis for narrow selections.
+  const inset = Math.min(56, Math.max(15, (x - left) * 0.26));
+  const taxX = Math.max(left + inset, bottom - Y(0.0765) < 22 ? X(40400) + 3 : left);
   const taxLabel =
     x - taxX > 27
       ? `<text x="${taxX}" y="${bottom - 9}" fill="#3559a4" font-size="12" font-weight="600">Tax</text>`
@@ -234,19 +238,20 @@ function update(w, editing = false) {
     parts = "";
   for (let r = 0; r < 6; r++)
     for (const j of modes()) {
+      if (!chosen(r)) continue;
       const t = taxes(w, r, j, s),
         m = rate(w, r, j, s);
+      const net = s.period === 1 ? annualNet(w, t) : t.net;
       const v = s.metric === 0 ? m : s.metric === 1 ? t.avg : t.net;
       const val = $("val" + r + j);
       val.textContent = s.view
         ? s.view === 1
-          ? money(t.net / s.period)
+          ? money(net / s.period)
           : pct(t.avg)
         : s.metric === 2
-          ? money(v)
+          ? money(annualNet(w, t))
           : pct(v);
-      if (!chosen(r)) continue;
-      points.push({ r, j, v, net: t.net });
+      points.push({ r, j, v, net });
       const start = '<tr data-r="' + r + '"><td>' + labelFor(r, j) + "</td>";
       if (!s.view) {
         parts +=
@@ -269,7 +274,7 @@ function update(w, editing = false) {
             .map(
               (k) =>
                 "<td>" +
-                (k === "avg" ? pct(t.avg) : money(t[k] / s.period)) +
+                (k === "avg" ? pct(t.avg) : money((k === "net" ? net : t[k]) / s.period)) +
                 "</td>",
             )
             .join("") +
