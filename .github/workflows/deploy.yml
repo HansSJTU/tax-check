@@ -1,0 +1,42 @@
+name: Deploy TaxCheck
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taxcheck-us-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Check application and test tax calculations
+        run: |
+          node --check public/app.mjs
+          node --test tests.mjs
+      - name: Install Cloudflare CLI
+        run: npm install --prefix "$RUNNER_TEMP/cloudflare" --no-audit --no-fund wrangler@4.177.0
+      - name: Publish public/ to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN Actions secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID Actions variable}"
+          "$RUNNER_TEMP/cloudflare/node_modules/.bin/wrangler" pages deploy public \
+            --project-name=taxcheck-us --branch=main --commit-hash="$GITHUB_SHA"

@@ -19,4 +19,13 @@
 
 `public/tax.mjs` 包含税表、计算逻辑和分段节点。默认假设合资格 SALT 支出可抵满额度，与联邦标准扣除择高。可在设置中改用标准扣除。跨州工作假设全部工资源自纽约州。仅估算雇员端税费，未计其他抵免和扣除。官方链接见网页「计算说明与来源」。
 
-`public/app.mjs` 负责图表及交互。Cloudflare Pages 无需构建命令。将 `public` 下的文件放在压缩包根目录，直接上传至 taxcheck-us 项目。仓库与 Pages 独立发布。
+`public/app.mjs` 负责图表及交互。网站无需构建。
+
+## 自动部署
+
+推送到 `main` 后，[GitHub Actions](https://github.com/HansSJTU/tax-check/actions/workflows/deploy.yml) 会先做语法检查并执行测试。通过后，Wrangler 将 `public/` 发布到 [taxcheck-us.pages.dev](https://taxcheck-us.pages.dev/)。功能分支不会更新正式站。要重新发布，请在 Actions 的 **Deploy TaxCheck** 中选择 **Run workflow** 并指定 `main`。
+
+在仓库 **Settings → Secrets and variables → Actions** 中维护部署配置。
+
+- Variables 中的 `CLOUDFLARE_ACCOUNT_ID` 指向托管 taxcheck-us 的 Cloudflare 账号。
+- Secrets 中的 `CLOUDFLARE_API_TOKEN` 使用该账号的 Cloudflare Pages 编辑权限。轮换令牌后更新此项即可。
