@@ -7,6 +7,10 @@ export const regions = [
   ["NY (outside NYC)", "纽约州居民，纽约市外", "#9161e8"],
   ["CA", "加利福尼亚州", "#db4582"],
   ["WA", "华盛顿州", "#b4890c"],
+  // Shared links store regions by position, so new ones go at the end.
+  ["MA", "马萨诸塞州", "#a3282f"],
+  ["IL", "伊利诺伊州", "#56687a"],
+  ["CT", "康涅狄格州", "#5c9a1c"],
 ];
 const fed = [
   [
@@ -93,7 +97,98 @@ const ca = [
   [460927, 11.3],
   [768213, 12.3],
 ];
+const ct = [
+  [
+    [0, 2],
+    [10000, 4.5],
+    [50000, 5.5],
+    [100000, 6],
+    [200000, 6.5],
+    [250000, 6.9],
+    [500000, 6.99],
+  ],
+  [
+    [0, 2],
+    [20000, 4.5],
+    [100000, 5.5],
+    [200000, 6],
+    [400000, 6.5],
+    [500000, 6.9],
+    [1000000, 6.99],
+  ],
+];
+// CT-1040 TCS tables A, C, D and E as [AGI, amount] points. The official tables
+// move in steps; the lines between points meet the upper end of every step.
+const ctTables = [
+  {
+    exemption: [
+      [30000, 15000],
+      [45000, 0],
+    ],
+    addBack: [
+      [56500, 0],
+      [106500, 250],
+    ],
+    recapture: [
+      [105000, 0],
+      [155000, 250],
+      [200000, 250],
+      [350000, 2950],
+      [500000, 2950],
+      [545000, 3400],
+    ],
+    credit: [
+      [18800, 0.75],
+      [22800, 0.35],
+      [25000, 0.35],
+      [27000, 0.15],
+      [31300, 0.15],
+      [33800, 0.1],
+      [60000, 0.1],
+      [65000, 0],
+    ],
+  },
+  {
+    exemption: [
+      [48000, 24000],
+      [72000, 0],
+    ],
+    addBack: [
+      [100500, 0],
+      [150500, 500],
+    ],
+    recapture: [
+      [210000, 0],
+      [310000, 500],
+      [400000, 500],
+      [700000, 5900],
+      [1000000, 5900],
+      [1090000, 6800],
+    ],
+    credit: [
+      [30000, 0.75],
+      [34000, 0.35],
+      [40000, 0.35],
+      [42000, 0.15],
+      [50000, 0.15],
+      [52500, 0.1],
+      [96000, 0.1],
+      [101000, 0],
+    ],
+  },
+];
+const MA_SURTAX = 1107750;
 const pos = (x) => Math.max(0, x);
+// Straight lines between points, flat beyond both ends.
+function interpolate(x, points) {
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1],
+      [x1, y1] = points[i];
+    if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  }
+  return points.at(-1)[1];
+}
 function progressive(x, table) {
   let t = 0;
   for (let i = 0; i < table.length && x > table[i][0]; i++) {
@@ -125,7 +220,36 @@ function newYork(w, j) {
 function jersey(w, j) {
   return w <= 10000 * (1 + j) ? 0 : progressive(w - 1000 * (1 + j), nj[j]);
 }
-function stateTax(w, r, j) {
+// Each earner deducts up to $2,000 of their own FICA, on top of the exemption.
+function bayDeduction(w, j, split) {
+  const own = (x) => Math.min(2000, 0.0765 * x);
+  const a = j ? (w * split) / 100 : w;
+  return 4400 * (1 + j) + own(a) + own(w - a);
+}
+const bayFloor = (j) => (j ? 16400 : 8000);
+function massachusetts(w, j, split) {
+  const x = pos(w - bayDeduction(w, j, split));
+  // Nothing is due up to the floor, then at most 10% of the excess. That limit
+  // stops binding well before the statute ends it at 1.75 times the floor.
+  return Math.min(
+    0.05 * x + 0.04 * pos(x - MA_SURTAX),
+    0.1 * pos(w - bayFloor(j)),
+  );
+}
+function illinois(w, j) {
+  const exemption = w > 250000 * (1 + j) ? 0 : 2925 * (1 + j);
+  return 0.0495 * pos(w - exemption);
+}
+function connecticut(w, j) {
+  const { exemption, addBack, recapture, credit } = ctTables[j];
+  return (
+    (progressive(w - interpolate(w, exemption), ct[j]) +
+      interpolate(w, addBack) +
+      interpolate(w, recapture)) *
+    (1 - interpolate(w, credit))
+  );
+}
+function stateTax(w, r, j, split = 50) {
   switch (r) {
     case 0:
       return jersey(w, j);
@@ -139,6 +263,12 @@ function stateTax(w, r, j) {
       const x = w - 5900 * (1 + j);
       return (1 + j) * progressive(x / (1 + j), ca) + pos(x - 1000000) * 0.01;
     }
+    case 6:
+      return massachusetts(w, j, split);
+    case 7:
+      return illinois(w, j);
+    case 8:
+      return connecticut(w, j);
     default:
       return 0;
   }
@@ -149,13 +279,16 @@ function insurance(x, r, cares) {
   if (r === 4) return 0.013 * x;
   if (r === 5)
     return 0.0113 * 0.7143 * Math.min(184500, x) + (cares ? 0.0058 * x : 0);
+  if (r === 6) return 0.0046 * Math.min(184500, x);
+  if (r === 7) return 0;
+  if (r === 8) return 0.005 * Math.min(184500, x);
   return Math.min(0.00432 * x, 411.91) + Math.min(0.005 * x, 31.2);
 }
 export function taxes(w, r, j, { split = 50, cares = true, salt = true } = {}) {
   const a = j ? (w * split) / 100 : w,
     b = w - a;
   const federal = progressive(w - deduction(w, j, salt), fed[j]);
-  const local = stateTax(w, r, j);
+  const local = stateTax(w, r, j, split);
   const fica =
     0.062 * (Math.min(a, 184500) + Math.min(b, 184500)) +
     0.0145 * w +
@@ -184,7 +317,9 @@ export function rate(w, r, j, opts) {
   );
 }
 export function jumps(r, j) {
-  const points = j ? [20000, 177600, 339250] : [10000, 223400, 1085550];
+  const points = j
+    ? [20000, 177600, 339250, 500000]
+    : [10000, 223400, 250000, 1085550];
   return points
     .map((x) => ({
       x,
@@ -210,18 +345,35 @@ export function vertices(j, { split = 50, salt = true } = {}) {
     1127550,
     1000000 + 5900 * n,
     j ? 250000 : 200000,
+    // IL: exemption used up, then withdrawn.
+    2925 * n,
+    250000 * n,
+    // CT: every table point, plus the two brackets reached under a full exemption.
+    ...Object.values(ctTables[j]).flatMap((t) => t.map(([x]) => x)),
+    ...ct[j].slice(0, 2).map(([x]) => x + ctTables[j].exemption[0][1]),
+    // MA: no-tax floor, and where 5% of taxable income drops under the 10% limit.
+    bayFloor(j),
+    (0.1 * bayFloor(j) - 220 * n) / (0.1 - 0.05 * (1 - 0.0765)),
   ];
   for (const [table, offset, mult] of [
     [ny[j], d, 1],
     [city[j], d, 1],
     [nj[j], 1000 * n, 1],
     [ca, 5900 * n, n],
+    [ct[j], 0, 1],
   ]) {
     for (const [x] of table) pts.push(offset + x * mult);
   }
   for (const fraction of j ? [split / 100, 1 - split / 100] : [1]) {
     if (fraction)
-      for (const cap of [184500, 44800, 171100, 411.91 / 0.00432, 6240])
+      for (const cap of [
+        184500,
+        44800,
+        171100,
+        411.91 / 0.00432,
+        6240,
+        2000 / 0.0765,
+      ])
         pts.push(cap / fraction);
   }
   if (salt) pts.push(505000, saltEnd(j));
@@ -230,6 +382,10 @@ export function vertices(j, { split = 50, salt = true } = {}) {
     for (let i = 0; i < 24; i++) w = x + deduction(w, j, salt);
     pts.push(w);
   }
+  let surtax = MA_SURTAX;
+  for (let i = 0; i < 24; i++)
+    surtax = MA_SURTAX + bayDeduction(surtax, j, split);
+  pts.push(surtax);
   const sorted = [...new Set(pts.filter((x) => x <= LIMIT))].sort(
     (a, b) => a - b,
   );

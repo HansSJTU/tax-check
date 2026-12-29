@@ -366,7 +366,8 @@ input[type="range"]::-moz-range-thumb {
 }
 #choices {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
+  row-gap: 18px;
   margin-bottom: 23px;
 }
 .choice {
@@ -380,11 +381,16 @@ input[type="range"]::-moz-range-thumb {
   column-gap: 7px;
   transition: opacity 0.14s;
 }
-.choice:first-of-type {
-  padding-left: 0;
-}
 .choice:last-child {
   border: 0;
+}
+@media (min-width: 721px) {
+  .choice:nth-of-type(5n + 1) {
+    padding-left: 0;
+  }
+  .choice:nth-of-type(5n) {
+    border: none;
+  }
 }
 .choice input {
   appearance: none;
@@ -1142,7 +1148,7 @@ dialog p,
   .choice:nth-of-type(3n) {
     border: none;
   }
-  .choice:nth-of-type(4) {
+  .choice:nth-of-type(3n + 1) {
     padding-left: 0;
   }
   .choice strong {

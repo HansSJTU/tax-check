@@ -6,14 +6,14 @@
     <title>TaxCheck · 2026 美国综合税率对比</title>
     <meta
       name="description"
-      content="拖动年薪，对比 NJ、纽约、加州和华盛顿州的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
+      content="拖动年薪，对比 NJ、纽约、加州、华盛顿州、麻州、伊利诺伊和康州的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
     />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="TaxCheck · 2026 美国综合税率对比" />
     <meta
       property="og:description"
-      content="拖动年薪，对比 NJ、纽约、加州和华盛顿州的边际税率、平均税率和税后收入。"
+      content="拖动年薪，对比 NJ、纽约、加州、华盛顿州、麻州、伊利诺伊和康州的边际税率、平均税率和税后收入。"
     />
     <link rel="icon" href="mark.svg" />
     <link rel="modulepreload" href="tax.mjs" />
@@ -274,12 +274,22 @@
         不含地方附加税。纽约与加州使用州标准扣除，新泽西每人免税
         $1,000。未计其他抵免和扣除。纽约税收优惠追回按连续比例估算，单独标注门槛处的跳增。
       </p>
+      <p>
+        MA 税率 5%，应税收入超过 $1,107,750 的部分另加
+        4%，单身与合报门槛相同。已扣除每人 $4,400 免税额和最多 $2,000
+        的社保及 Medicare 税，并计入低收入免税。IL 统一税率 4.95%，每人免税
+        $2,925，单身年薪超过 $250,000 或合报超过 $500,000 后取消。CT
+        计入免税额递减、低税率追回和个人税收抵免，官方表格按收入分档跳增，这里按连续比例估算，单身最多相差约
+        $90，合报约 $180。
+      </p>
       <h3>FICA 与州保险</h3>
       <p>
         社保税为每人前 $184,500 的 6.2%，Medicare 为 1.45%，单身超过 $200,000
         或合报超过 $250,000 的部分另计 0.9%。按工作州计算雇员保险，纽约含 PFL
         和按全年均匀发薪估算的 DBL，新泽西含 UI、DI 和 FLI，加州含
-        SDI，华盛顿州含 PFML 和可选的 WA Cares。
+        SDI，华盛顿州含 PFML 和可选的 WA Cares。MA 含 PFML，按 25
+        人以上雇主的雇员上限 0.46% 计算，CT 含 Paid Leave 0.5%，两者均以每人前
+        $184,500 为限。IL 没有雇员州保险。
       </p>
       <h3>官方资料</h3>
       <div class="links">
@@ -312,6 +322,31 @@
         <a href="https://paidleave.wa.gov/estimate-your-paid-leave-payments/"
           >WA PFML</a
         ><a href="https://wacaresfund.wa.gov/how-it-works">WA Cares</a>
+        <a href="https://www.mass.gov/info-details/massachusetts-tax-rates"
+          >MA 税率</a
+        ><a
+          href="https://malegislature.gov/Laws/GeneralLaws/PartI/TitleIX/Chapter62/Section3"
+          >MA 扣除</a
+        ><a
+          href="https://malegislature.gov/Laws/GeneralLaws/PartI/TitleIX/Chapter62/Section5"
+          >MA 低收入免税</a
+        ><a
+          href="https://www.mass.gov/info-details/calculate-employer-paid-family-and-medical-leave-contributions"
+          >MA PFML</a
+        >
+        <a
+          href="https://tax.illinois.gov/content/dam/soi/en/web/tax/forms/withholding/documents/2026/il-700-t.pdf"
+          >IL 税率</a
+        ><a href="https://tax.illinois.gov/questionsandanswers/answer.851.html"
+          >IL 免税额</a
+        >
+        <a
+          href="https://portal.ct.gov/-/media/drs/forms/2026/income/ct-1040-tcs_1226.pdf"
+          >CT 税表</a
+        ><a
+          href="https://portal.ct.gov/ctpl/home/how-ct-paid-leave-works/contributions"
+          >CT Paid Leave</a
+        >
       </div>
     </dialog>
     <dialog id="shareBox">

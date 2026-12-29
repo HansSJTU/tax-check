@@ -73,6 +73,7 @@ const dot = (r) => `<span class="dot" style="--c:${regions[r][2]}"></span>`;
 const status = (j) => (j ? "合报" : "单身");
 // Whole-dollar annual figures should add back to gross pay, even at 50 cents.
 const annualNet = (w, t) => w - Math.round(t.total);
+const allRegions = (1 << regions.length) - 1;
 const nyc = regions.findIndex(([name]) => name === "NYC");
 const defaults = {
   w: LIMIT,
@@ -108,7 +109,13 @@ function readLink() {
         ? valid.includes(v)
         : Number.isInteger(v) &&
           v >= 0 &&
-          v <= { w: LIMIT, split: 100, mask: 63, area: 11 }[key]
+          v <=
+            {
+              w: LIMIT,
+              split: 100,
+              mask: allRegions,
+              area: 2 * regions.length - 1,
+            }[key]
     )
       s[key] = typeof s[key] === "boolean" ? !!v : v;
   }
@@ -264,7 +271,7 @@ function update(w, editing = false) {
   const points = [];
   let rows = "",
     parts = "";
-  for (let r = 0; r < 6; r++)
+  for (let r = 0; r < regions.length; r++)
     for (const j of modes()) {
       if (!chosen(r)) continue;
       const t = taxes(w, r, j, s),
@@ -364,12 +371,21 @@ function clearEvent() {
     .querySelectorAll(".event.on")
     .forEach((el) => el.classList.remove("on"));
 }
+const jumpName = ({ r, x }) =>
+  regions[r][0] === "IL"
+    ? "IL 免税额取消"
+    : x <= 20000
+      ? "NJ 申报门槛"
+      : "NY 税收优惠追回";
 function jumpReason(list) {
   const reasons = [];
-  if (list.some((p) => p.x <= 20000))
+  const names = new Set(list.map(jumpName));
+  if (names.has("NJ 申报门槛"))
     reasons.push("超过申报门槛后，新泽西州开始对全年应税收入计税。");
-  if (list.some((p) => p.x > 20000))
+  if (names.has("NY 税收优惠追回"))
     reasons.push("纽约州一次性收回部分低税档优惠。");
+  if (names.has("IL 免税额取消"))
+    reasons.push("伊利诺伊州取消每人 $2,925 的免税额。");
   if (list.every((p) => p.x === 1085550))
     reasons.push("本次按 $30,172 × 16% 计算，约为 $4,828。");
   return reasons.join("");
@@ -522,7 +538,7 @@ function events() {
         xs
           .map(
             (x) =>
-              `<b>年薪超过 ${money(x)} · ${x <= 20000 ? "NJ 申报门槛" : "纽约州税收优惠追回"}</b>` +
+              `<b>年薪超过 ${money(x)} · ${[...new Set(groups.get(x).map(jumpName))].join("、")}</b>` +
               groups
                 .get(x)
                 .map((p) => {
@@ -678,7 +694,7 @@ function thresholds() {
   for (const { x, r, j, delta } of all) {
     const a = taxes(x, r, j, s).local,
       b = taxes(x + 1, r, j, s).local;
-    content += `<div class="jump"><button data-w="${x + 1}" data-focus="${r * 2 + j}">${money(x)} ↗</button><span>${dot(r)}${regions[r][0]} · ${status(j)}</span><small>${x <= 20000 ? "NJ 申报门槛" : "NY 税收优惠追回"} · 州及市税 ${money(a)} → ${money(b)}</small><span>约 +${money(delta)}</span></div>`;
+    content += `<div class="jump"><button data-w="${x + 1}" data-focus="${r * 2 + j}">${money(x)} ↗</button><span>${dot(r)}${regions[r][0]} · ${status(j)}</span><small>${jumpName({ r, x })} · 州及市税 ${money(a)} → ${money(b)}</small><span>约 +${money(delta)}</span></div>`;
   }
   $("jumpList").innerHTML = content;
 }
@@ -733,7 +749,7 @@ function render() {
         ? "条形长度代表税后收入占税前年薪的比例"
         : "上方数字为全年平均税率";
 
-  $("selectAll").textContent = s.mask === 63 ? "清空地区" : "显示全部地区";
+  $("selectAll").textContent = s.mask === allRegions ? "清空地区" : "显示全部地区";
   $("choices").classList.toggle("dual", s.mode === 2);
   $("choices").innerHTML =
     (s.mode === 2
@@ -801,7 +817,7 @@ $("reset").onclick = () => {
   render();
 };
 $("selectAll").onclick = () => {
-  s.mask = s.mask === 63 ? 0 : 63;
+  s.mask = s.mask === allRegions ? 0 : allRegions;
   render();
 };
 $("choices").onchange = (e) => {
@@ -992,7 +1008,7 @@ $("precision").onclick = () => {
   update(s.w);
 };
 $("restore").onclick = () => {
-  s.mask = 63;
+  s.mask = allRegions;
   render();
 };
 $("follow").onclick = () => {
