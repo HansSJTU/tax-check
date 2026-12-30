@@ -87,8 +87,7 @@ b,
 h2 {
   font-weight: 600;
 }
-[hidden],
-.pair {
+[hidden] {
   display: none !important;
 }
 .wrap {
@@ -364,58 +363,54 @@ input[type="range"]::-moz-range-thumb {
   color: var(--green);
   font-weight: 650;
 }
+/* Every cell has a rule on its left. The clip hides the one before each row. */
 #choices {
+  --pad: 22px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   row-gap: 18px;
-  margin-bottom: 23px;
+  margin: 0 0 23px calc(-1px - var(--pad));
+  clip-path: inset(-4px -4px -4px calc(1px + var(--pad)));
 }
 .choice {
-  border-right: 1px solid var(--line);
-  padding: 0 0 0 clamp(16px, 2.6vw, 42px);
-  cursor: pointer;
-  position: relative;
+  border-left: 1px solid var(--line);
+  padding: 0 8px 0 var(--pad);
   display: grid;
-  grid-template-columns: 17px 1fr;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  column-gap: 7px;
-  transition: opacity 0.14s;
+  align-content: start;
 }
-.choice:last-child {
-  border: 0;
-}
-@media (min-width: 721px) {
-  .choice:nth-of-type(5n + 1) {
-    padding-left: 0;
-  }
-  .choice:nth-of-type(5n) {
-    border: none;
-  }
-}
-.choice input {
-  appearance: none;
-  cursor: pointer;
+.choice .name:before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
   background: var(--c);
   width: 16px;
   height: 4px;
   border-radius: 4px;
-  margin: 0;
-}
-.choice:has(input:not(:checked)) {
-  color: var(--muted);
-  align-content: center;
-}
-.choice input:not(:checked) {
-  height: 14px;
-  background:
-    linear-gradient(currentColor, currentColor) center/10px 1.5px no-repeat,
-    linear-gradient(currentColor, currentColor) center/1.5px 10px no-repeat;
-}
-.choice:has(input:not(:checked)) strong {
-  display: none;
+  margin-right: 7px;
 }
 .choice:hover .name {
   color: var(--c);
+}
+.drop {
+  padding: 4px;
+  color: #9aa5a1;
+  opacity: 0;
+}
+.drop svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.choice:hover .drop,
+.drop:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .drop {
+    opacity: 1;
+  }
 }
 .choice strong {
   font-size: clamp(23px, 2.15vw, 34px);
@@ -424,6 +419,22 @@ input[type="range"]::-moz-range-thumb {
   line-height: 1.15;
   grid-column: 1/-1;
   margin-top: 6px;
+}
+.more {
+  grid-template-columns: 1fr;
+  justify-items: start;
+  align-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+#add {
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 600;
+}
+#add svg {
+  width: 16px;
+  height: 16px;
 }
 .name {
   font-weight: 600;
@@ -748,6 +759,24 @@ td:nth-child(2),
 #parts td:last-child {
   font-weight: 640;
 }
+.sort {
+  display: inline;
+  padding: 0;
+  font-weight: inherit;
+}
+.sort:hover {
+  color: var(--green);
+}
+[aria-sort] .sort {
+  color: var(--ink);
+  font-weight: 640;
+}
+[aria-sort="descending"] .sort:after {
+  content: "↓";
+}
+[aria-sort="ascending"] .sort:after {
+  content: "↑";
+}
 .zero {
   color: #9aa5a1;
 }
@@ -851,6 +880,9 @@ body:has(dialog[open]) {
 .rankrow > span {
   width: 210px;
 }
+.many .rankrow {
+  height: 42px;
+}
 .track {
   flex: 1;
   background: #f1f4f3;
@@ -920,6 +952,113 @@ dialog p,
 .links a:hover {
   text-decoration: underline;
 }
+#picker {
+  width: min(880px, 94vw);
+  height: min(760px, 88vh);
+  max-height: none;
+  padding-bottom: 0;
+}
+#picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+#search {
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid #dae1de;
+  border-radius: 9px;
+  /* iOS zooms the page when a focused field is under 16px. */
+  font-size: 16px;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 10px;
+}
+.quick button,
+#places .line button {
+  color: var(--green);
+  font-size: 13px;
+}
+#pickerNote {
+  margin: 4px 0 10px;
+  font-size: 12px;
+}
+#places {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0 -26px;
+  padding: 0 26px 16px;
+  border-top: 1px solid var(--line);
+}
+#places h3 {
+  margin: 16px 0 6px;
+}
+#places .line button {
+  padding: 0;
+  margin-top: 10px;
+  background: none;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 6px 10px;
+}
+.place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.place:hover {
+  border-color: #b7cbc4;
+}
+.place:has(:checked) {
+  background: #eef9f5;
+  border-color: #a9d8c8;
+}
+.place input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+.place span {
+  flex: 1;
+  min-width: 0;
+}
+.place small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.place em {
+  font-style: normal;
+  font-weight: 550;
+}
+.done {
+  margin: 0 -26px;
+  padding: 12px 26px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+dialog .done .primary {
+  width: auto;
+  margin: 0;
+  padding: 9px 26px;
+  border-radius: 9px;
+  background: #172522;
+  color: white;
+}
+dialog .done .primary:hover {
+  background: var(--green);
+}
 .option {
   align-items: start;
   padding: 14px 0;
@@ -964,9 +1103,9 @@ dialog p,
   .inputBox {
     font-size: 41px;
   }
-  .choice {
-    padding-left: 14px;
-    column-gap: 5px;
+  #choices {
+    --pad: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   }
   .choice strong {
     font-size: 25px;
@@ -990,12 +1129,13 @@ dialog p,
   }
 }
 @media (max-width: 850px) {
-  .choice {
-    padding-left: 10px;
-    grid-template-columns: 10px 1fr;
+  #choices {
+    --pad: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
-  .choice input {
+  .choice .name:before {
     width: 10px;
+    margin-right: 5px;
   }
   .name small {
     font-size: 10px;
@@ -1141,15 +1281,19 @@ dialog p,
     width: 14px;
   }
   #choices {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px 0;
+    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+    row-gap: 14px;
     margin-bottom: 16px;
   }
-  .choice:nth-of-type(3n) {
-    border: none;
+  .choice {
+    padding-right: 2px;
   }
-  .choice:nth-of-type(3n + 1) {
-    padding-left: 0;
+  .drop {
+    padding: 8px 4px;
+    margin-block: -6px;
+  }
+  .choice button:not(.drop) {
+    min-height: 32px;
   }
   .choice strong {
     font-size: 22px;
@@ -1330,8 +1474,9 @@ dialog p,
   .wrap {
     width: calc(100% - 20px);
   }
-  .choice {
-    padding-left: 6px;
+  #choices {
+    --pad: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   }
   #metric {
     gap: 8px;
@@ -1423,6 +1568,8 @@ dialog p,
   color: var(--ink);
 }
 #eventDetail {
+  max-height: 340px;
+  overflow-y: auto;
   background: #f7f8f7;
   color: #556360;
 }

@@ -6,17 +6,18 @@
     <title>TaxCheck · 2026 美国综合税率对比</title>
     <meta
       name="description"
-      content="拖动年薪，对比 NJ、纽约、加州、华盛顿州、麻州、伊利诺伊和康州的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
+      content="拖动年薪，对比全美 50 州、华盛顿特区和纽约市的边际税率、平均税率和税后收入。支持单身及夫妻合报。"
     />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="TaxCheck · 2026 美国综合税率对比" />
     <meta
       property="og:description"
-      content="拖动年薪，对比 NJ、纽约、加州、华盛顿州、麻州、伊利诺伊和康州的边际税率、平均税率和税后收入。"
+      content="拖动年薪，对比全美 50 州、华盛顿特区和纽约市的边际税率、平均税率和税后收入。"
     />
     <link rel="icon" href="mark.svg" />
     <link rel="modulepreload" href="tax.mjs" />
+    <link rel="modulepreload" href="states.mjs" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.mjs"></script>
   </head>
@@ -166,7 +167,7 @@
                   <th>边际税率</th>
                   <th>联邦税</th>
                   <th>州税</th>
-                  <th>市税</th>
+                  <th>地方税</th>
                   <th>FICA</th>
                   <th>州保险</th>
                   <th>全年税费合计</th>
@@ -187,7 +188,7 @@
                   <th>平均税率</th>
                   <th>税费合计</th>
                   <th>联邦税</th>
-                  <th>州及市税</th>
+                  <th>州及地方税</th>
                   <th>FICA</th>
                   <th>州保险</th>
                 </tr>
@@ -197,11 +198,11 @@
           </div>
         </section>
         <div id="empty" hidden>
-          选一个地区开始对比<button id="restore">显示全部</button>
+          选一个地区开始对比<button id="restore">添加地区</button>
         </div>
       </section>
       <div class="note">
-        <span id="hint"></span><button id="selectAll"></button>
+        <span id="hint"></span>
       </div>
       <section id="thresholds">
         <details id="jumpDetails">
@@ -247,6 +248,29 @@
       >
       <button class="primary close">完成</button>
     </dialog>
+    <dialog id="picker" aria-labelledby="pickerTitle">
+      <div class="line">
+        <h2 id="pickerTitle">选择地区</h2>
+        <button aria-label="关闭" class="close"><i data-i="close"></i></button>
+      </div>
+      <input
+        id="search"
+        type="search"
+        placeholder="搜索州名、英文名或缩写"
+        aria-label="搜索地区"
+        autocomplete="off"
+      />
+      <div class="quick">
+        <button id="pickUntaxed">加入免州税的州</button
+        ><button id="pickAll">全选</button><button id="pickNone">清空</button>
+      </div>
+      <p id="pickerNote"></p>
+      <div id="places"></div>
+      <div class="line done">
+        <span id="picked" aria-live="polite"></span
+        ><button class="primary close">完成</button>
+      </div>
+    </dialog>
     <dialog id="method">
       <div class="line">
         <h2>计算说明</h2>
@@ -276,11 +300,27 @@
       </p>
       <p>
         MA 税率 5%，应税收入超过 $1,107,750 的部分另加
-        4%，单身与合报门槛相同。已扣除每人 $4,400 免税额和最多 $2,000
-        的社保及 Medicare 税，并计入低收入免税。IL 统一税率 4.95%，每人免税
+        4%，单身与合报门槛相同。已扣除每人 $4,400 免税额和最多 $2,000 的社保及
+        Medicare 税，并计入低收入免税。IL 统一税率 4.95%，每人免税
         $2,925，单身年薪超过 $250,000 或合报超过 $500,000 后取消。CT
         计入免税额递减、低税率追回和个人税收抵免，官方表格按收入分档跳增，这里按连续比例估算，单身最多相差约
         $90，合报约 $180。
+      </p>
+      <p>
+        AK、FL、NV、NH、SD、TN、TX、WA 和 WY 不征工资所得税。其余各州按 2026
+        年税表计算，计入州标准扣除、个人免税额和按人头的抵免。MD 和 IN
+        每个县都征所得税，分别按巴尔的摩 3.20% 和印第安纳波利斯所在的马里昂县
+        2.02%
+        计入。费城、底特律、波特兰、俄亥俄和肯塔基城市等其他地方所得税没有计入。
+      </p>
+      <p>
+        AR、DE、DC、KY、MS 和 MO
+        允许夫妻在同一张表上分开计税，合报时取较低者。MN 和 ND
+        计入双职工抵免。AL、AR、ME、MN、SC、UT 和 WI
+        的扣除或抵免随收入递减，官方按小档跳减的部分按连续比例估算。CO、MD、MO、OH、OR
+        和 RI 的大档跳减在图上标为一次性增税。MD 合报标准扣除 $6,850
+        按法定通胀公式推算，官方尚未公布。没有计入低收入减免，也没有计入
+        OH、SC、VA 和 WI 的双职工抵免。
       </p>
       <h3>FICA 与州保险</h3>
       <p>
@@ -289,7 +329,10 @@
         和按全年均匀发薪估算的 DBL，新泽西含 UI、DI 和 FLI，加州含
         SDI，华盛顿州含 PFML 和可选的 WA Cares。MA 含 PFML，按 25
         人以上雇主的雇员上限 0.46% 计算，CT 含 Paid Leave 0.5%，两者均以每人前
-        $184,500 为限。IL 没有雇员州保险。
+        $184,500 为限。其他州按雇主扣足雇员上限估算：AK 0.5%（前 $54,200），CO
+        和 MN 0.44%，DE 0.4%，HI 每周最多 $7.50，ME 0.5%，OR 0.6% 另加 0.1%
+        交通税，PA 0.07%，RI 1.1%（前 $100,000），VT
+        0.11%。没有列出的州没有雇员州保险。
       </p>
       <h3>官方资料</h3>
       <div class="links">
@@ -346,6 +389,143 @@
         ><a
           href="https://portal.ct.gov/ctpl/home/how-ct-paid-leave-works/contributions"
           >CT Paid Leave</a
+        >
+        <a href="https://labor.alaska.gov/estax/">AK 失业保险</a>
+        <a
+          href="https://www.revenue.alabama.gov/tax-types/individual-income-tax/"
+          >AL</a
+        >
+        <a
+          href="https://www.dfa.arkansas.gov/wp-content/uploads/Withholding-Tax-Formula.pdf"
+          >AR</a
+        >
+        <a href="https://www.azleg.gov/ars/43/01011.01.htm">AZ</a>
+        <a href="https://tax.colorado.gov/individual-income-tax-guide">CO</a>
+        <a href="https://famli.colorado.gov/">CO FAMLI</a>
+        <a
+          href="https://otr.cfo.dc.gov/sites/default/files/dc/sites/otr/publication/attachments/2026_D40ES_Book_wLinks04012026.pdf"
+          >DC</a
+        >
+        <a href="https://delcode.delaware.gov/title30/c011/sc01/index.html"
+          >DE</a
+        >
+        <a href="https://labor.delaware.gov/delaware-paid-leave/"
+          >DE Paid Leave</a
+        >
+        <a
+          href="https://dor.georgia.gov/document/document/2026-it-511-individual-income-tax-booklet/download"
+          >GA</a
+        >
+        <a href="https://files.hawaii.gov/tax/forms/2026/n11ins.pdf">HI</a>
+        <a href="https://labor.hawaii.gov/dcd/home/about-tdi/">HI TDI</a>
+        <a
+          href="https://revenue.iowa.gov/press-release/2025-10-21/idr-announces-2026-individual-income-tax-and-interest-rates"
+          >IA</a
+        >
+        <a
+          href="https://tax.idaho.gov/taxes/income-tax/individual-income/individual-income-tax-rate-schedule/"
+          >ID</a
+        >
+        <a href="https://www.in.gov/dor/files/dn01.pdf">IN 州税及县税</a>
+        <a href="https://www.ksrevenue.gov/pdf/ip26.pdf">KS</a>
+        <a href="https://revenue.ky.gov/Forms/2026%20Withholding%20Formula.pdf"
+          >KY</a
+        >
+        <a href="https://dam.ldr.la.gov/taxforms/IT540ESi-2026.pdf">LA</a>
+        <a
+          href="https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/legal-publications/facts/withholding-tax-facts-2026.pdf"
+          >MD 州税及县税</a
+        >
+        <a
+          href="https://www.maine.gov/revenue/sites/maine.gov.revenue/files/2026-05/ind_tax_rate_sched_2026_rev.pdf"
+          >ME</a
+        >
+        <a href="https://www.maine.gov/paidleave/">ME PFML</a>
+        <a
+          href="https://www.michigan.gov/taxes/-/media/Project/Websites/taxes/Forms/SUW/TY2026/446_Withholding-Guide_2026.pdf"
+          >MI</a
+        >
+        <a
+          href="https://www.revenue.state.mn.us/sites/default/files/2025-12/inflation-adjusted-amounts-2026.pdf"
+          >MN</a
+        >
+        <a
+          href="https://pl.mn.gov/resources/calculators/premium-rate-and-contributions"
+          >MN Paid Leave</a
+        >
+        <a href="https://dor.mo.gov/forms/MO-1040%20Instructions_2026.pdf"
+          >MO</a
+        >
+        <a href="https://www.dor.ms.gov/general-information">MS</a>
+        <a href="https://revenue.mt.gov/news/recent-news/HB-337">MT</a>
+        <a
+          href="https://www.ncdor.gov/taxes-forms/individual-income-tax/tax-rate-schedules"
+          >NC</a
+        >
+        <a
+          href="https://www.tax.nd.gov/sites/www/files/documents/forms/individual/2025-iit/28709-form-nd-1es-2026.pdf"
+          >ND</a
+        >
+        <a
+          href="https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/2026_tax_calculation_schedule.pdf"
+          >NE</a
+        >
+        <a href="https://realfile.tax.newmexico.gov/Income%20Tax%20Act.pdf"
+          >NM</a
+        >
+        <a href="https://codes.ohio.gov/ohio-revised-code/section-5747.02"
+          >OH</a
+        >
+        <a
+          href="https://www.oklahoma.gov/content/dam/ok/en/tax/documents/resources/publications/businesses/withholding-tables/WHTables-2026.pdf"
+          >OK</a
+        >
+        <a
+          href="https://www.oregon.gov/dor/forms/FormsPubs/withholding-tax-formulas_206-436_2026.pdf"
+          >OR</a
+        >
+        <a
+          href="https://www.oregon.gov/dor/forms/FormsPubs/combined-payroll_211-155-2_2026.pdf"
+          >OR 雇员保险</a
+        >
+        <a
+          href="https://www.pa.gov/agencies/revenue/resources/tax-types-and-information/personal-income-tax"
+          >PA</a
+        >
+        <a
+          href="https://www.pa.gov/agencies/dli/resources/for-employers-and-educators/how-to-file/uc-tax/employee-withholding"
+          >PA 失业保险</a
+        >
+        <a
+          href="https://tax.ri.gov/sites/g/files/xkgbur541/files/2025-11/ADV_2025_22_Inflation_Adjustments.pdf"
+          >RI</a
+        >
+        <a
+          href="https://dlt.ri.gov/press-releases/2026-tax-rates-unemployment-insurance-and-temporary-disability-insurance"
+          >RI TDI</a
+        >
+        <a href="https://dor.sc.gov/sites/dor/files/policies/IL26-20.pdf">SC</a>
+        <a
+          href="https://le.utah.gov/xcode/Title59/Chapter10/C59-10-S104_2026050620260506.html"
+          >UT</a
+        >
+        <a
+          href="https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-320/"
+          >VA</a
+        >
+        <a
+          href="https://tax.vermont.gov/sites/tax/files/documents/GB-1210-2026.pdf"
+          >VT</a
+        >
+        <a href="https://tax.vermont.gov/business/child-care-contribution"
+          >VT 育儿缴费</a
+        >
+        <a href="https://www.revenue.wi.gov/TaxForms2026/2026-Form1-ES-Inst.pdf"
+          >WI</a
+        >
+        <a
+          href="https://www.wvlegislature.gov/Bill_Text_HTML/2026_SESSIONS/RS/bills/SB392%20SUB1%20ENR.pdf"
+          >WV</a
         >
       </div>
     </dialog>
